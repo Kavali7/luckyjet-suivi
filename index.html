@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>MJL - tableau de bord</title>
+<style>
+  :root { --bg: #17142f; --card: #262350; --off: #3b3766; --violet: #6d28ff; --rouge: #dc2626; --orange: #d97706; --gris: #b3addf; --up: #4ade80; --down: #f87171; --ligne: #ffffff14; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: #fff; font: 15px Arial, sans-serif; }
+  main { max-width: 1180px; margin: 0 auto; padding: 12px 16px 24px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+  h1 { font-size: 19px; margin: 4px 0; }
+  h2 { font-size: 15px; margin: 0 0 6px; }
+  .card { background: var(--card); border-radius: 14px; padding: 12px 14px; margin-top: 12px; min-width: 0; }
+  .grille { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0 12px; }
+  @media (min-width: 900px) { .grille { grid-template-columns: repeat(2, minmax(0, 1fr)); } .large { grid-column: 1 / -1; } }
+  .muted { color: var(--gris); font-size: 12px; }
+  .chiffres { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-top: 8px; }
+  .chiffres div { background: #ffffff0d; border-radius: 10px; padding: 8px 10px; }
+  .chiffres b { display: block; font-size: 20px; margin-top: 2px; }
+  .big { font-size: 30px !important; }
+  button { border: 0; border-radius: 10px; padding: 10px 12px; font-weight: 700; color: #fff; background: var(--off); font-size: 14px; cursor: pointer; }
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 420px; }
+  .tabs button.on { background: var(--violet); }
+  input[type=password], input[type=text] { width: 100%; padding: 10px; border-radius: 10px; border: 0; font-size: 16px; margin-top: 6px; }
+  select { padding: 6px; border-radius: 8px; font-size: 14px; }
+  label.sw { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--ligne); }
+  .err { color: var(--down); margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: right; color: var(--gris); font-weight: 400; font-size: 12px; padding: 4px 6px; }
+  td { text-align: right; padding: 7px 6px; border-top: 1px solid var(--ligne); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  tr.total td { font-weight: 700; border-top: 2px solid #ffffff33; }
+  .pastille { display: inline-block; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 700; }
+  .on { background: var(--violet); } .vert { background: #16a34a; } .gris { background: var(--off); } .orangeb { background: var(--orange); }
+  svg { width: 100%; height: auto; display: block; }
+  .leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; margin-top: 6px; }
+  .releve-nav { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; margin-top: 8px; max-width: 520px; }
+  table.chiffres { max-width: 520px; }
+  .releve-nav input[type=date] { padding: 8px; border-radius: 10px; border: 0; font-size: 15px; width: 100%; }
+  #relImg { max-width: 100%; border-radius: 10px; margin-top: 10px; cursor: zoom-in; display: block; }
+  #zoom { position: fixed; inset: 0; background: #000e; display: flex; align-items: center; justify-content: center; z-index: 9; overflow: auto; }
+  #zoom[hidden] { display: none; }
+  .releve-nav button { padding: 10px 8px; white-space: nowrap; }
+  table.chiffres td { white-space: normal; }
+  #zoom img { max-width: none; width: 200%; max-width: 1600px; }
+  @media (min-width: 900px) { #zoom img { width: auto; max-width: 96vw; max-height: 96vh; } }
+  .avertir { background: var(--orange); border-radius: 10px; padding: 6px 10px; margin-top: 8px; font-size: 13px; }
+  .leg i { display: inline-block; width: 12px; height: 3px; vertical-align: middle; margin-right: 4px; }
+  /* Petit ecran: chaque ligne de tableau devient une petite fiche. */
+  @media (max-width: 620px) {
+    table.fiches, table.fiches tbody { display: block; width: 100%; }
+    table.fiches thead { display: none; }
+    table.fiches tr { display: block; border-top: 1px solid var(--ligne); padding: 6px 0; }
+    table.fiches td { display: flex; justify-content: space-between; border: 0; padding: 2px 0; white-space: normal; }
+    table.fiches td::before { content: attr(data-l); color: var(--gris); font-size: 12px; margin-right: 10px; }
+    table.fiches td:first-child { display: block; font-weight: 700; font-size: 15px; }
+    table.fiches td:first-child::before { content: ""; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>LuckyJet-MJL : tableau de bord</h1>
+    <span id="qui" class="muted"></span>
+  </header>
+  <section id="code" class="card" hidden style="max-width:420px">
+    <b>Code d'accès</b>
+    <div class="muted">Tapé une seule fois sur cet appareil.</div>
+    <input id="codeIn" type="password" autocomplete="current-password">
+    <button id="codeOk" style="margin-top:8px;width:100%;background:var(--violet)">Entrer</button>
+    <div id="codeErr" class="err"></div>
+  </section>
+  <section id="attente" class="card" hidden style="max-width:520px">
+    <b>Accès demandé</b>
+    <div id="attenteTexte" style="margin-top:6px"></div>
+    <div class="muted" style="margin-top:6px">Cette page se met à jour toute seule dès que l'accès est validé.</div>
+  </section>
+  <section id="lien" class="card" hidden>Ouvrez d'abord le lien complet reçu en privé (il règle la page une fois pour toutes sur cet appareil).</section>
+  <div id="app" hidden>
+    <div class="tabs" style="margin-top:10px"><button data-p="jour" class="on">Aujourd'hui</button><button data-p="semaine">Semaine</button><button data-p="mois">Mois</button></div>
+    <div class="grille">
+      <section class="card large">
+        <div class="muted" id="periode"></div>
+        <div class="chiffres">
+          <div>Net<b id="net" class="big"></b></div>
+          <div>Budget (total misé)<b id="budget"></b></div>
+          <div>Taux<b id="taux"></b></div>
+          <div>Mises<b id="nb"></b></div>
+          <div>Gagnées<b id="gagnees"></b></div>
+        </div>
+      </section>
+      <section class="card large">
+        <h2>Courbe du net</h2>
+        <div class="muted" id="courbeTitre"></div>
+        <div id="courbe"></div>
+        <div id="legende" class="leg"></div>
+      </section>
+      <section class="card large">
+        <h2 id="pcsTitre">Par PC</h2>
+        <table class="fiches"><thead><tr><th>PC</th><th>Dernier signe de vie</th><th>Automatique</th><th>Mises</th><th>Budget</th><th>Net</th><th>Taux</th></tr></thead><tbody id="pcs"></tbody></table>
+      </section>
+      <section class="card">
+        <h2>Par groupe</h2>
+        <table class="fiches"><thead><tr><th>Groupe</th><th>Mises</th><th>Gagnées</th><th>Budget</th><th>Net</th><th>Taux</th></tr></thead><tbody id="groupes"></tbody></table>
+      </section>
+      <section class="card">
+        <h2>Signaux joués (en u)</h2>
+        <div class="muted">Résultat des signaux en unités de mise (1 u = le montant d'une mise).</div>
+        <table class="fiches"><thead><tr><th>Groupe</th><th>Signaux</th><th>Gagnés</th><th>Résultat</th></tr></thead><tbody id="signaux"></tbody></table>
+      </section>
+      <section class="card large" id="releve">
+        <h2>Relevé du soir</h2>
+        <div class="muted">Capture du panneau faite à 23 h 59 sur chaque PC, et les chiffres du jour.</div>
+        <div id="relPcBox" style="margin-top:8px" hidden><label class="muted">PC <select id="relPc"></select></label></div>
+        <div class="releve-nav"><button id="relAvant">◀ Précédent</button><input id="relDate" type="date"><button id="relApres">Suivant ▶</button></div>
+        <div id="relEtat" class="muted" style="margin-top:8px"></div>
+        <div id="relCorps"></div>
+      </section>
+      <!-- Budget commun: affiche seulement ce que l'extension envoie dans la base (luckyjet_pc_etat.budget). -->
+      <section class="card large" id="budgetCommun" hidden>
+        <h2>Budget commun</h2>
+        <div id="budgetCommunCorps"></div>
+      </section>
+      <section class="card large" id="commandes" hidden>
+        <h2>Commandes, sur tous les PC</h2>
+        <div class="muted">Valables à la minute suivante. Rallumer un groupe ou l'automatique se fait ensuite sur chaque PC.</div>
+        <label class="sw"><span>Mise automatique</span><select id="auto"><option value="1">autorisée</option><option value="0">arrêtée partout</option></select></label>
+        <div id="fams"></div>
+        <input id="message" type="text" maxlength="200" placeholder="Message affiché dans le panneau (facultatif)">
+        <button id="envoyer" style="margin-top:10px;width:100%;max-width:420px;background:var(--violet)">Envoyer les commandes</button>
+        <div id="cmdErr" class="err"></div>
+        <div id="cmdEtat" class="muted" style="margin-top:6px"></div>
+      </section>
+      <section class="card large" id="accesBox" hidden>
+        <h2>Accès automatiques des PC</h2>
+        <div class="muted">Chaque extension demande son accès toute seule. Validez seulement une demande attendue (bon PC, au bon moment) ; un accès validé ne voit que son PC, sans commande.</div>
+        <table class="fiches" style="margin-top:6px"><thead><tr><th>PC</th><th>Demandé le</th><th>État</th><th>Dernière visite</th><th></th></tr></thead><tbody id="acces"></tbody></table>
+        <div id="accesErr" class="err"></div>
+      </section>
+      <section class="card large" id="consignesLues" hidden>
+        <h2>Consignes du propriétaire</h2>
+        <div id="consignesTexte" class="muted"></div>
+      </section>
+    </div>
+    <div id="zoom" hidden></div>
+    <div class="muted" style="margin:14px 0;text-align:center"><span id="maj"></span> · <a href="#" id="rafraichir" style="color:#c4b5fd">actualiser</a> · <a href="#" id="oublier" style="color:#c4b5fd">oublier le code</a></div>
+  </div>
+</main>
+<script>
+"use strict";
+// Adresse et cle publique: dans le lien (#u=...&k=...), jamais dans la page. La partie apres # n'est pas envoyee au
+// serveur qui heberge la page. Gardees ensuite sur cet appareil, avec le code.
+// Le tri des PC (proprietaire: tous; partenaire: les siens) est fait par la base (luckyjet_suivi): la page affiche
+// seulement ce qu'elle recoit.
+const $ = (id) => document.getElementById(id);
+// Securite (defaut vu par LuckyJet · Recherche, 30/12): une adresse de base venue d'un lien n'est acceptee que si son
+// empreinte SHA-256 est celle de NOTRE base. Un lien piege vers un autre site est refuse: le code n'y part jamais.
+// (L'adresse elle-meme n'est pas ecrite dans la page.)
+const BASE_SHA = "7804c82701b670b5f57131e449834038017420341062d095ed5ff285ce020e46";
+const h = new URLSearchParams(location.hash.slice(1));
+if (location.hash) history.replaceState(null, "", location.pathname);
+let U = null, K = null;
+async function empreinte(t) {
+  const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t));
+  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+}
+async function baseSure(u) {
+  try { const o = new URL(u); return o.protocol === "https:" && (await empreinte(o.origin)) === BASE_SHA; } catch (_) { return false; }
+}
+// Renvoie un message si le lien est refuse, sinon "".
+async function preparer() {
+  let refus = "";
+  if (h.get("u") || h.get("k")) {
+    if (h.get("k") && (await baseSure(h.get("u")))) { localStorage.ljU = new URL(h.get("u")).origin; localStorage.ljK = h.get("k"); }
+    else refus = "Lien refusé : il ne mène pas à la base LuckyJet. Rien n'a été envoyé. Utilisez le lien reçu du propriétaire ou le bouton de l'extension.";
+  }
+  // Adresse deja gardee mais pas la bonne (ancienne version, appareil trafique): tout est oublie sur cet appareil.
+  if (localStorage.ljU && !(await baseSure(localStorage.ljU))) { delete localStorage.ljU; delete localStorage.ljK; delete localStorage.ljCode; }
+  // Acces automatique d'un PC partenaire (bouton "Mon tableau de bord" de l'extension, ou QR code): cle "pc_..." gardee
+  // sur cet appareil. Un code deja enregistre (celui du proprietaire par exemple) n'est remplace qu'apres confirmation.
+  const a = h.get("a") || "";
+  if (!refus && /^pc_[A-Za-z0-9_-]{43}$/.test(a)) {
+    const cur = localStorage.ljCode;
+    if (!cur || cur.startsWith("pc_") || confirm("Ce lien ouvre l'accès d'un PC partenaire. Remplacer le code déjà enregistré sur cet appareil ?")) localStorage.ljCode = a;
+  }
+  U = localStorage.ljU; K = localStorage.ljK;
+  return refus;
+}
+const FAMS = [["famE", "O+"], ["famX", "O++"], ["famG", "G"], ["famO", "O"], ["famP", "G+"]];
+const COUL = ["#c4b5fd", "#38bdf8", "#fbbf24", "#f472b6", "#34d399", "#fb923c", "#a3e635"];
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const F = (v) => `${Math.round(v).toLocaleString("fr-FR")} F`;
+const S = (v) => `${v > 0 ? "+" : ""}${F(v)}`;
+const col = (v) => (v > 0 ? "var(--up)" : v < 0 ? "var(--down)" : "#fff");
+const taux = (net, mise) => (mise ? `${(100 * net / mise).toFixed(1).replace(".", ",")} %` : "-");
+const jj = (d) => d.split("-").reverse().join("/");
+let data = null, periode = "jour";
+
+async function rpc(name, body) {
+  const r = await fetch(`${U}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: K, Authorization: `Bearer ${K}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw new Error(`erreur ${r.status}`);
+  return r.json();
+}
+// Debut de la periode (heure du Benin, comme la base): aujourd'hui, lundi de cette semaine, 1er du mois.
+function debut(today) {
+  const t = Date.parse(`${today}T00:00:00Z`), d = new Date(t);
+  if (periode === "semaine") return new Date(t - ((d.getUTCDay() + 6) % 7) * 86400000).toISOString().slice(0, 10);
+  if (periode === "mois") return `${today.slice(0, 8)}01`;
+  return today;
+}
+function jours(d0, d1) { const out = []; for (let t = Date.parse(`${d0}T00:00:00Z`); t <= Date.parse(`${d1}T00:00:00Z`); t += 86400000) out.push(new Date(t).toISOString().slice(0, 10)); return out; }
+function cumul(list, key, keys, pcOf) {
+  // Net cumule, par PC et total, aux points "keys".
+  const by = {}, tot = keys.map(() => 0);
+  for (const x of list) { const i = keys.indexOf(x[key]); if (i < 0) continue; const p = pcOf(x); (by[p] ||= keys.map(() => 0))[i] += Number(x.net); tot[i] += Number(x.net); }
+  const run = (a) => { let s = 0; return a.map((v) => (s += v)); };
+  return { tot: run(tot), pcs: Object.fromEntries(Object.entries(by).map(([k, a]) => [k, run(a)])) };
+}
+function dessiner(labels, series) {
+  // Largeur du dessin = largeur reelle de la carte: textes lisibles aussi sur telephone.
+  const W = Math.max(300, Math.min(1100, $("courbe").clientWidth || 760)), H = W < 500 ? 200 : 230, L = 58, R = 10, T = 10, B = 26;
+  const all = series.flatMap((s) => s.v).concat([0]);
+  let lo = Math.min(...all), hi = Math.max(...all);
+  if (hi === lo) { hi += 100; lo -= 100; }
+  const x = (i) => L + (labels.length < 2 ? (W - L - R) / 2 : (i * (W - L - R)) / (labels.length - 1));
+  const y = (v) => T + ((hi - v) * (H - T - B)) / (hi - lo);
+  const grad = [...new Set([lo, 0, hi])].filter((v) => v >= lo && v <= hi).map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff1a"/><text x="${L - 6}" y="${y(v) + 4}" fill="#b3addf" font-size="11" text-anchor="end">${esc(F(v))}</text>`).join("");
+  const zero = `<line x1="${L}" x2="${W - R}" y1="${y(0)}" y2="${y(0)}" stroke="#ffffff55" stroke-dasharray="4 4"/>`;
+  const step = Math.max(1, Math.ceil(labels.length / 8));
+  const xs = labels.map((l, i) => (i % step === 0 || i === labels.length - 1 ? `<text x="${x(i)}" y="${H - 6}" fill="#b3addf" font-size="11" text-anchor="middle">${esc(l)}</text>` : "")).join("");
+  const lines = series.map((s) => {
+    const pts = s.v.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const dot = s.v.length === 1 ? `<circle cx="${x(0)}" cy="${y(s.v[0])}" r="4" fill="${s.c}"/>` : "";
+    return `<polyline points="${pts}" fill="none" stroke="${s.c}" stroke-width="${s.w || 2}" stroke-linejoin="round"/>${dot}`;
+  }).join("");
+  $("courbe").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe du net">${grad}${zero}${xs}${lines}</svg>`;
+  $("legende").innerHTML = series.length > 1 ? series.map((s) => `<span><i style="background:${s.c}"></i>${esc(s.n)}</span>`).join("") : "";
+}
+function vie(t) {
+  if (!t) return { txt: "jamais vu", cls: "gris" };
+  const min = (Date.now() - Date.parse(t)) / 60000;
+  const txt = min < 1 ? "à l'instant" : min < 60 ? `il y a ${Math.round(min)} min` : min < 1440 ? `il y a ${Math.round(min / 60)} h` : new Date(t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  return { txt, cls: min <= 15 ? "vert" : min <= 120 ? "orangeb" : "gris" };
+}
+function montrer() {
+  if (!data) return;
+  const proprio = data.role === "proprietaire";
+  $("qui").textContent = proprio ? "Propriétaire : tous les PC" : `Partenaire : ${data.nom}`;
+  const auj = data.aujourdhui, d0 = debut(auj), m = data.mises.filter((x) => x.day >= d0);
+  const somme = (l) => l.reduce((a, x) => ({ n: a.n + Number(x.n), g: a.g + Number(x.g), mise: a.mise + Number(x.mise), net: a.net + Number(x.net) }), { n: 0, g: 0, mise: 0, net: 0 });
+  const tot = somme(m);
+  $("periode").textContent = periode === "jour" ? `Aujourd'hui (${jj(auj)}), mises automatiques réelles` : `Du ${jj(d0)} au ${jj(auj)} (${periode === "semaine" ? "semaine du lundi au dimanche" : "mois en cours"}), mises automatiques réelles`;
+  $("net").textContent = S(tot.net); $("net").style.color = col(tot.net);
+  $("budget").textContent = F(tot.mise);
+  $("taux").textContent = taux(tot.net, tot.mise); $("taux").style.color = col(tot.net);
+  $("nb").textContent = tot.n.toLocaleString("fr-FR");
+  $("gagnees").textContent = tot.n ? `${tot.g} (${Math.round(100 * tot.g / tot.n)} %)` : "0";
+
+  // Courbe: par heure aujourd'hui, par jour sur la semaine ou le mois. Proprietaire: total + une ligne par PC.
+  const pcsNoms = [...new Set((data.pcs || []).map((p) => p.pc).concat(m.map((x) => x.pc)))].sort();
+  const couleur = (pc) => COUL[pcsNoms.indexOf(pc) % COUL.length];
+  let labels, c;
+  if (periode === "jour") {
+    const hmax = Math.max(0, ...data.heures.map((x) => Number(x.h)), new Date().getUTCHours() + 1);
+    const keys = Array.from({ length: Math.min(24, hmax + 1) }, (_, i) => i);
+    labels = keys.map((k) => `${k} h`);
+    c = cumul(data.heures, "h", keys, (x) => x.pc);
+    $("courbeTitre").textContent = "Net cumulé heure par heure (heure du Bénin)";
+  } else {
+    const keys = jours(d0, auj);
+    labels = keys.map((k) => k.slice(8) + "/" + k.slice(5, 7));
+    c = cumul(m, "day", keys, (x) => x.pc);
+    $("courbeTitre").textContent = "Net cumulé jour par jour";
+  }
+  const series = [{ n: proprio ? "Tous les PC" : "Net", v: c.tot, c: "#ffffff", w: 3 }];
+  if (proprio && Object.keys(c.pcs).length > 1) for (const [pc, v] of Object.entries(c.pcs)) series.push({ n: pc, v, c: couleur(pc) });
+  dessiner(labels, series);
+
+  // Par PC (+ total pour le proprietaire).
+  const byPc = {}; for (const x of m) { const e = (byPc[x.pc] ||= []); e.push(x); }
+  const rows = (data.pcs || []).map((p) => ({ p, s: somme(byPc[p.pc] || []) })).sort((a, b) => b.s.net - a.s.net);
+  $("pcsTitre").textContent = proprio ? "Par PC (comparaison)" : "Mon PC";
+  const autoTxt = (a) => (a === true ? '<span class="pastille vert">allumé</span>' : a === false ? '<span class="pastille gris">éteint</span>' : '<span class="muted">inconnu</span>');
+  $("pcs").innerHTML = rows.map(({ p, s }) => {
+    const v = vie(p.vu || p.derniere_mise);
+    return `<tr><td data-l="PC"><span style="color:${proprio ? couleur(p.pc) : "#fff"}">●</span> ${esc(p.pc)}${p.version ? ` <span class="muted">${esc(p.version)}</span>` : ""}</td><td data-l="Dernier signe de vie"><span class="pastille ${v.cls}">${esc(v.txt)}</span></td><td data-l="Automatique">${autoTxt(p.auto)}</td><td data-l="Mises">${s.n}</td><td data-l="Budget">${F(s.mise)}</td><td data-l="Net" style="color:${col(s.net)}"><b>${S(s.net)}</b></td><td data-l="Taux">${taux(s.net, s.mise)}</td></tr>`;
+  }).join("") + (proprio && rows.length > 1 ? `<tr class="total"><td data-l="">Total des PC</td><td data-l=""></td><td data-l=""></td><td data-l="Mises">${tot.n}</td><td data-l="Budget">${F(tot.mise)}</td><td data-l="Net" style="color:${col(tot.net)}">${S(tot.net)}</td><td data-l="Taux">${taux(tot.net, tot.mise)}</td></tr>` : "") || '<tr><td>Aucun PC</td></tr>';
+
+  // Par groupe.
+  const byG = {}; for (const x of m) (byG[x.groupe] ||= []).push(x);
+  const gr = Object.entries(byG).map(([k, l]) => [k, somme(l)]).sort((a, b) => b[1].net - a[1].net);
+  $("groupes").innerHTML = gr.length ? gr.map(([k, s]) => `<tr><td data-l="Groupe">${esc(k)}</td><td data-l="Mises">${s.n}</td><td data-l="Gagnées">${s.g}</td><td data-l="Budget">${F(s.mise)}</td><td data-l="Net" style="color:${col(s.net)}"><b>${S(s.net)}</b></td><td data-l="Taux">${taux(s.net, s.mise)}</td></tr>`).join("") : '<tr><td class="muted">Aucune mise sur cette période</td></tr>';
+
+  // Signaux joues, en u.
+  const sg = {}; for (const x of data.signaux.filter((x) => x.jour >= d0)) { const e = (sg[x.groupe] ||= { n: 0, g: 0, u: 0 }); e.n += Number(x.n); e.g += Number(x.g); e.u += Number(x.u); }
+  const U1 = (u) => `${u > 0 ? "+" : ""}${(Math.round(u * 10) / 10).toLocaleString("fr-FR")} u`;
+  $("signaux").innerHTML = Object.keys(sg).length ? Object.entries(sg).map(([k, e]) => `<tr><td data-l="Groupe">${esc(k)}</td><td data-l="Signaux">${e.n}</td><td data-l="Gagnés">${e.g}</td><td data-l="Résultat" style="color:${col(e.u)}"><b>${U1(e.u)}</b></td></tr>`).join("") : '<tr><td class="muted">Aucun signal joué sur cette période</td></tr>';
+
+  // Budget commun: seulement ce que la base contient.
+  const bud = (data.pcs || []).filter((p) => p.budget && typeof p.budget === "object" && Object.keys(p.budget).length);
+  $("budgetCommun").hidden = !bud.length;
+  $("budgetCommunCorps").innerHTML = bud.map((p) => `<div style="margin-top:6px"><b>${esc(p.pc)}</b><div class="muted">${Object.entries(p.budget).map(([k, v]) => `${esc(k)} : ${esc(typeof v === "object" ? JSON.stringify(v) : v)}`).join(" · ")}</div></div>`).join("");
+
+  // Commandes (proprietaire) ou consignes en lecture (partenaire).
+  const cs = data.consignes || {};
+  $("commandes").hidden = !proprio;
+  $("consignesLues").hidden = proprio;
+  if (proprio) {
+    $("auto").value = cs.auto === false ? "0" : "1";
+    $("fams").innerHTML = FAMS.map(([k, n]) => `<label class="sw"><span>${n}</span><select data-f="${k}"><option value="1">libre</option><option value="0" ${cs.groupes?.[k] === false ? "selected" : ""}>éteint partout</option></select></label>`).join("");
+    if (document.activeElement !== $("message")) $("message").value = cs.message || "";
+    $("cmdEtat").textContent = cs.maj ? `Dernières commandes : ${new Date(cs.maj).toLocaleString("fr-FR")}` : "";
+  } else {
+    const off = FAMS.filter(([k]) => cs.groupes?.[k] === false).map(([, n]) => n);
+    $("consignesTexte").textContent = `Mise automatique ${cs.auto === false ? "arrêtée par le propriétaire" : "autorisée"}${off.length ? ` · groupes éteints : ${off.join(", ")}` : ""}${cs.message ? ` · message : « ${cs.message} »` : ""}`;
+  }
+  $("maj").textContent = `Mis à jour ${new Date(data.maj).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`;
+}
+// Releve du soir: chiffres par luckyjet_releves (tri des PC dans la base), image par la fonction serveur luckyjet-releve
+// (lien valable 5 minutes, donne seulement pour un PC autorise par le code).
+let rel = { pc: null, jour: null }, relSeq = 0;
+const plusJours = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+async function chargerReleve() {
+  const seq = ++relSeq;
+  $("relEtat").textContent = "Chargement…";
+  let r;
+  try { r = await rpc("luckyjet_releves", { p_code: localStorage.ljCode, p_pc: rel.pc, p_jour: rel.jour }); }
+  catch (e) { $("relEtat").textContent = /404/.test(e.message) ? "Le relevé du soir n'est pas encore installé." : `Pas de réponse (${e.message}).`; $("relCorps").innerHTML = ""; return; }
+  if (seq !== relSeq) return;
+  if (r.erreur) { $("relEtat").textContent = r.erreur; return; }
+  rel.pc = r.pc; rel.jour = r.jour;
+  $("relPcBox").hidden = (r.pcs || []).length < 2;
+  $("relPc").innerHTML = (r.pcs || []).map((p) => `<option ${p === r.pc ? "selected" : ""}>${esc(p)}</option>`).join("");
+  $("relDate").value = r.jour;
+  $("relApres").disabled = data && r.jour >= data.aujourdhui;
+  const jour = new Date(`${r.jour}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  if (!r.pc) { $("relEtat").textContent = "Aucun PC n'a encore envoyé de relevé."; $("relCorps").innerHTML = ""; return; }
+  const v = r.releve;
+  if (!v) {
+    const avant = (r.jours || []).filter((j) => j < r.jour).pop(), apres = (r.jours || []).find((j) => j > r.jour);
+    $("relEtat").textContent = "";
+    $("relCorps").innerHTML = `<div class="avertir">Pas de relevé pour ${esc(r.pc)} le ${esc(jour)}.</div><div class="muted" style="margin-top:6px">${avant ? `Relevé précédent : ${jj(avant)}. ` : ""}${apres ? `Relevé suivant : ${jj(apres)}.` : ""}</div>`;
+    return;
+  }
+  const pris = v.pris ? new Date(v.pris).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "?";
+  $("relEtat").innerHTML = `${esc(r.pc)}, ${esc(jour)} · capture du ${esc(pris)}`;
+  const ordre = v.ordre || Object.keys(v.chiffres || {});
+  const lignes = ordre.map((k) => `<tr><td>${esc(k)}</td><td><b>${esc(v.chiffres[k])}</b></td></tr>`).join("");
+  $("relCorps").innerHTML = `${v.apres_coup ? `<div class="avertir">Relevé fait après coup (le ${esc(pris)}) : le PC n'était pas allumé à 23 h 59.</div>` : ""}
+    ${lignes ? `<table class="chiffres" style="margin-top:8px"><tbody>${lignes}</tbody></table>` : '<div class="muted">Aucun chiffre envoyé ce jour-là.</div>'}
+    <div id="relImgBox" class="muted" style="margin-top:8px">${v.image ? "Image en chargement…" : "Pas d'image reçue ce jour-là."}</div>`;
+  if (!v.image) return;
+  try {
+    const f = await fetch(`${U}/functions/v1/luckyjet-releve`, { method: "POST", headers: { apikey: K, Authorization: `Bearer ${K}`, "Content-Type": "application/json" }, body: JSON.stringify({ code: localStorage.ljCode, pc: r.pc, jour: r.jour }) });
+    const o = f.ok ? await f.json() : { erreur: `erreur ${f.status}` };
+    if (seq !== relSeq) return;
+    $("relImgBox").innerHTML = o.url ? `<img id="relImg" alt="Capture du panneau, ${esc(jour)}" src="${esc(o.url)}"><div class="muted">Toucher l'image pour l'agrandir.</div>` : `Image indisponible (${esc(o.erreur)}).`;
+    if (o.url) $("relImg").onclick = () => { $("zoom").innerHTML = `<img alt="" src="${esc(o.url)}">`; $("zoom").hidden = false; };
+  } catch (e) { $("relImgBox").textContent = `Image indisponible (${e.message}).`; }
+}
+$("zoom").onclick = () => { $("zoom").hidden = true; $("zoom").innerHTML = ""; };
+$("relAvant").onclick = () => { if (rel.jour) { rel.jour = plusJours(rel.jour, -1); chargerReleve(); } };
+$("relApres").onclick = () => { if (rel.jour) { rel.jour = plusJours(rel.jour, 1); chargerReleve(); } };
+$("relDate").onchange = () => { if ($("relDate").value) { rel.jour = $("relDate").value; chargerReleve(); } };
+$("relPc").onchange = () => { rel.pc = $("relPc").value; chargerReleve(); };
+
+// Acces automatiques (proprietaire): liste, valider une demande, couper un acces. Tout est controle dans la base.
+const quand = (t) => (t ? new Date(t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-");
+function montrerAcces(liste) {
+  const etat = { attente: '<span class="pastille orangeb">en attente</span>', actif: '<span class="pastille vert">actif</span>', coupe: '<span class="pastille gris">coupé</span>' };
+  $("acces").innerHTML = liste.length ? liste.map((a) => `<tr><td data-l="PC">${esc(a.pc)} <span class="muted">${esc(a.identifiant)}${a.version ? ` · ${esc(a.version)}` : ""}</span></td><td data-l="Demandé le">${quand(a.demande)}</td><td data-l="État">${etat[a.etat] || esc(a.etat)}</td><td data-l="Dernière visite">${quand(a.vu)}</td><td data-l="">${a.etat === "attente" ? `<button data-acc="valider" data-id="${a.id}" style="background:var(--violet)">Valider</button> ` : ""}${a.etat !== "coupe" ? `<button data-acc="couper" data-id="${a.id}">Couper</button>` : ""}</td></tr>`).join("") : '<tr><td class="muted">Aucune demande pour l\'instant.</td></tr>';
+  for (const b of document.querySelectorAll("[data-acc]")) b.onclick = async () => {
+    const ligne = liste.find((a) => String(a.id) === b.dataset.id);
+    if (!confirm(b.dataset.acc === "valider" ? `Valider l'accès de « ${ligne.pc} » (${ligne.identifiant}) ? Il verra seulement ce PC.` : `Couper l'accès de « ${ligne.pc} » ?`)) return;
+    try {
+      const r = await rpc("luckyjet_acces_decider", { p_code: localStorage.ljCode, p_id: Number(b.dataset.id), p_action: b.dataset.acc });
+      if (r.erreur) return void ($("accesErr").textContent = r.erreur);
+      $("accesErr").textContent = ""; montrerAcces(r.acces || []);
+    } catch (e) { $("accesErr").textContent = `Pas envoyé (${e.message}).`; }
+  };
+}
+async function chargerAcces() {
+  if (!data || data.role !== "proprietaire") { $("accesBox").hidden = true; return; }
+  try {
+    const r = await rpc("luckyjet_acces_liste", { p_code: localStorage.ljCode });
+    if (r.erreur) return;
+    $("accesBox").hidden = false; montrerAcces(r.acces || []);
+  } catch (_) { /* fonction pas encore installee */ }
+}
+
+async function charger() {
+  try {
+    const r = await rpc("luckyjet_suivi", { p_code: localStorage.ljCode, p_jours: 40 });
+    // Acces automatique en attente de validation: la cle est gardee, on reessaie a chaque minute.
+    if (r.attente) return attente(r.erreur);
+    if (r.erreur) { delete localStorage.ljCode; return demanderCode(r.erreur); }
+    data = r;
+    $("code").hidden = true; $("attente").hidden = true; $("app").hidden = false;
+    montrer();
+    chargerAcces();
+    if (!rel.jour) chargerReleve();
+  } catch (e) { $("maj").textContent = `Pas de réponse (${e.message}) : réessayer plus tard.`; }
+}
+function attente(msg) {
+  $("app").hidden = true; $("code").hidden = true; $("attente").hidden = false;
+  $("attenteTexte").textContent = msg;
+}
+function demanderCode(msg) { $("attente").hidden = true; $("app").hidden = true; $("code").hidden = false; $("codeErr").textContent = msg || ""; $("qui").textContent = ""; }
+$("codeOk").onclick = () => { localStorage.ljCode = $("codeIn").value; $("codeIn").value = ""; charger(); };
+$("codeIn").onkeydown = (e) => { if (e.key === "Enter") $("codeOk").click(); };
+for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => { periode = b.dataset.p; for (const x of document.querySelectorAll("[data-p]")) x.classList.toggle("on", x === b); montrer(); };
+$("rafraichir").onclick = (e) => { e.preventDefault(); charger(); };
+$("oublier").onclick = (e) => { e.preventDefault(); delete localStorage.ljCode; data = null; rel = { pc: null, jour: null }; demanderCode(""); };
+$("envoyer").onclick = async () => {
+  const groupes = Object.fromEntries([...document.querySelectorAll("[data-f]")].map((s) => [s.dataset.f, s.value === "1"]));
+  const auto = $("auto").value === "1", off = FAMS.filter(([k]) => !groupes[k]).map(([, n]) => n);
+  const txt = `Envoyer à tous les PC : mise automatique ${auto ? "autorisée" : "ARRÊTÉE"}${off.length ? `, ${off.join(", ")} éteint(s)` : ""} ?`;
+  if (!confirm(txt)) return;
+  $("cmdErr").textContent = "";
+  try {
+    const r = await rpc("luckyjet_consigner", { p_code: localStorage.ljCode, p_auto: auto, p_groupes: groupes, p_message: $("message").value });
+    if (r.erreur) return void ($("cmdErr").textContent = r.erreur);
+    data.consignes = r; montrer();
+    $("cmdEtat").textContent = "Envoyé. Les PC l'appliquent à la minute suivante.";
+  } catch (e) { $("cmdErr").textContent = `Pas envoyé (${e.message}).`; }
+};
+preparer().then((refus) => {
+  if (refus) { $("lien").textContent = refus; $("lien").hidden = false; return; }
+  if (!U || !K) $("lien").hidden = false;
+  else if (!localStorage.ljCode) demanderCode("");
+  else charger();
+});
+setInterval(() => { if (!$("app").hidden || !$("attente").hidden) charger(); }, 60000);
+</script>
+</body>
+</html>
