@@ -138,7 +138,7 @@
       <section class="card large" id="accesBox" hidden>
         <h2>Accès automatiques des PC</h2>
         <div class="muted">Chaque extension demande son accès toute seule. Validez seulement une demande attendue (bon PC, au bon moment) ; un accès validé ne voit que son PC, sans commande.</div>
-        <table class="fiches" style="margin-top:6px"><thead><tr><th>PC</th><th>Demandé le</th><th>État</th><th>Dernière visite</th><th></th></tr></thead><tbody id="acces"></tbody></table>
+        <table class="fiches" style="margin-top:6px"><thead><tr><th>PC</th><th>Demandé le</th><th>État</th><th>Dernière visite</th><th>Valable jusqu'au</th><th></th></tr></thead><tbody id="acces"></tbody></table>
         <div id="accesErr" class="err"></div>
       </section>
       <section class="card large" id="consignesLues" hidden>
@@ -370,9 +370,21 @@ $("relPc").onchange = () => { rel.pc = $("relPc").value; chargerReleve(); };
 
 // Acces automatiques (proprietaire): liste, valider une demande, couper un acces. Tout est controle dans la base.
 const quand = (t) => (t ? new Date(t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-");
+// Date de fin d'un PC (3.46.0): celle fixee ici remplace celle du dossier. Avant la 3.46.0, l'extension ne la lit pas.
+const jourBenin = () => new Date(Date.now() + 3600000).toISOString().slice(0, 10);
+function plusUnMois(d) {
+  const [a, m, j] = d.split("-").map(Number), fin = new Date(Date.UTC(a, m + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(a, m, Math.min(j, fin))).toISOString().slice(0, 10);
+}
+function finAcces(a) {
+  if (a.etat !== "actif") return '<span class="muted">-</span>';
+  const fin = a.valable || a.fin_dossier || "", passe = fin && fin < jourBenin();
+  const note = !a.fin_dossier ? "Installer d'abord la 3.46.0 sur ce PC" : passe ? "Terminé" : a.valable ? "Fixé par vous" : "Date du dossier";
+  return `<span><input type="date" data-fin="${a.id}" value="${esc(fin)}" style="padding:7px;border-radius:8px;border:0;font-size:14px"> <button data-finok="${a.id}">Fixer</button> <button data-finplus="${a.id}" style="background:var(--violet)">+1 mois</button><br><span class="muted"${passe || !a.fin_dossier ? ' style="color:#fbbf24"' : ""}>${note}</span></span>`;
+}
 function montrerAcces(liste) {
   const etat = { attente: '<span class="pastille orangeb">en attente</span>', actif: '<span class="pastille vert">actif</span>', coupe: '<span class="pastille gris">coupé</span>' };
-  $("acces").innerHTML = liste.length ? liste.map((a) => `<tr><td data-l="PC">${esc(a.pc)} <span class="muted">${esc(a.identifiant)}${a.version ? ` · ${esc(a.version)}` : ""}</span></td><td data-l="Demandé le">${quand(a.demande)}</td><td data-l="État">${etat[a.etat] || esc(a.etat)}</td><td data-l="Dernière visite">${quand(a.vu)}</td><td data-l="">${a.etat === "attente" ? `<button data-acc="valider" data-id="${a.id}" style="background:var(--violet)">Valider</button> ` : ""}${a.etat !== "coupe" ? `<button data-acc="couper" data-id="${a.id}">Couper</button>` : ""}</td></tr>`).join("") : '<tr><td class="muted">Aucune demande pour l\'instant.</td></tr>';
+  $("acces").innerHTML = liste.length ? liste.map((a) => `<tr><td data-l="PC">${esc(a.pc)} <span class="muted">${esc(a.identifiant)}${a.version ? ` · ${esc(a.version)}` : ""}</span></td><td data-l="Demandé le">${quand(a.demande)}</td><td data-l="État">${etat[a.etat] || esc(a.etat)}</td><td data-l="Dernière visite">${quand(a.vu)}</td><td data-l="Valable jusqu'au">${finAcces(a)}</td><td data-l="">${a.etat === "attente" ? `<button data-acc="valider" data-id="${a.id}" style="background:var(--violet)">Valider</button> ` : ""}${a.etat !== "coupe" ? `<button data-acc="couper" data-id="${a.id}">Couper</button>` : ""}</td></tr>`).join("") : '<tr><td class="muted">Aucune demande pour l\'instant.</td></tr>';
   for (const b of document.querySelectorAll("[data-acc]")) b.onclick = async () => {
     const ligne = liste.find((a) => String(a.id) === b.dataset.id);
     if (!confirm(b.dataset.acc === "valider" ? `Valider l'accès de « ${ligne.pc} » (${ligne.identifiant}) ? Il verra seulement ce PC.` : `Couper l'accès de « ${ligne.pc} » ?`)) return;
@@ -382,12 +394,28 @@ function montrerAcces(liste) {
       $("accesErr").textContent = ""; montrerAcces(r.acces || []);
     } catch (e) { $("accesErr").textContent = `Pas envoyé (${e.message}).`; }
   };
+  const fixer = async (id, fin) => {
+    const ligne = liste.find((a) => String(a.id) === id);
+    if (!confirm(fin ? `« ${ligne.pc} » : valable jusqu'au ${fin.split("-").reverse().join("/")} ?` : `« ${ligne.pc} » : revenir à la date du dossier ?`)) return;
+    try {
+      const r = await rpc("luckyjet_acces_fin", { p_code: localStorage.ljCode, p_id: Number(id), p_fin: fin || null });
+      if (r.erreur) return void ($("accesErr").textContent = r.erreur);
+      $("accesErr").textContent = ""; montrerAcces(r.acces || []);
+    } catch (e) { $("accesErr").textContent = `Pas envoyé (${e.message}).`; }
+  };
+  for (const c of document.querySelectorAll("[data-fin]")) c.oninput = () => { c.dataset.saisie = "1"; };
+  for (const b of document.querySelectorAll("[data-finok]")) b.onclick = () => fixer(b.dataset.finok, document.querySelector(`[data-fin="${b.dataset.finok}"]`).value);
+  for (const b of document.querySelectorAll("[data-finplus]")) b.onclick = () => {
+    const a = liste.find((x) => String(x.id) === b.dataset.finplus), fin = a.valable || a.fin_dossier || "", j = jourBenin();
+    fixer(b.dataset.finplus, plusUnMois(fin > j ? fin : j));
+  };
 }
 async function chargerAcces() {
   if (!data || data.role !== "proprietaire") { $("accesBox").hidden = true; return; }
   try {
     const r = await rpc("luckyjet_acces_liste", { p_code: localStorage.ljCode });
     if (r.erreur) return;
+    if (document.querySelector("[data-fin][data-saisie], [data-fin]:focus")) return; // date en cours de choix: ne pas l'effacer
     $("accesBox").hidden = false; montrerAcces(r.acces || []);
   } catch (_) { /* fonction pas encore installee */ }
 }
