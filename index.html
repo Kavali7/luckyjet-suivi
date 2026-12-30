@@ -352,7 +352,7 @@ async function chargerReleve() {
   const lignes = ordre.map((k) => `<tr><td>${esc(k)}</td><td><b>${esc(v.chiffres[k])}</b></td></tr>`).join("");
   $("relCorps").innerHTML = `${v.apres_coup ? `<div class="avertir">Relevé fait après coup (le ${esc(pris)}) : le PC n'était pas allumé à 23 h 59.</div>` : ""}
     ${lignes ? `<table class="chiffres" style="margin-top:8px"><tbody>${lignes}</tbody></table>` : '<div class="muted">Aucun chiffre envoyé ce jour-là.</div>'}
-    <div id="relImgBox" class="muted" style="margin-top:8px">${v.image ? "Image en chargement…" : "Pas d'image reçue ce jour-là."}</div>`;
+    <div id="relImgBox" class="muted" style="margin-top:8px">${v.image ? "Image en chargement…" : v.image_effacee ? "Image supprimée après 3 mois (les chiffres sont gardés)." : "Pas d'image reçue ce jour-là."}</div>`;
   if (!v.image) return;
   try {
     const f = await fetch(`${U}/functions/v1/luckyjet-releve`, { method: "POST", headers: { apikey: K, Authorization: `Bearer ${K}`, "Content-Type": "application/json" }, body: JSON.stringify({ code: localStorage.ljCode, pc: r.pc, jour: r.jour }) });
