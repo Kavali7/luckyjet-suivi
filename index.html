@@ -81,6 +81,8 @@
   </section>
   <section id="lien" class="card" hidden>Ouvrez d'abord le lien complet reçu en privé (il règle la page une fois pour toutes sur cet appareil).</section>
   <div id="app" hidden>
+    <div id="vueTabs" class="tabs" style="margin-top:10px;grid-template-columns:1fr 1fr" hidden><button data-v="moi" class="on">Mon espace (Chercheur)</button><button data-v="partenaires">Partenaires</button></div>
+    <div id="partFiltreBox" style="margin-top:8px" hidden><label class="muted">Partenaire affiché <select id="partFiltre"></select></label></div>
     <div class="tabs" style="margin-top:10px"><button data-p="jour" class="on">Aujourd'hui</button><button data-p="semaine">Semaine</button><button data-p="mois">Mois</button></div>
     <div class="grille">
       <section class="card large">
@@ -126,9 +128,10 @@
         <div id="budgetCommunCorps"></div>
       </section>
       <section class="card large" id="commandes" hidden>
-        <h2>Commandes, sur tous les PC</h2>
-        <div class="muted">Valables à la minute suivante. Rallumer un groupe ou l'automatique se fait ensuite sur chaque PC.</div>
-        <label class="sw"><span>Mise automatique</span><select id="auto"><option value="1">autorisée</option><option value="0">arrêtée partout</option></select></label>
+        <h2 id="cmdTitre">Commandes</h2>
+        <div class="muted" id="cmdSub">Valables uniquement sur le PC choisi, à la minute suivante. N'impacte jamais les autres PC.</div>
+        <div id="cmdPcBox" hidden><label class="sw"><span>PC concerné</span><select id="cmdPc"></select></label></div>
+        <label class="sw"><span>Mise automatique</span><select id="auto"><option value="1">autorisée</option><option value="0">arrêtée sur ce PC</option></select></label>
         <div id="fams"></div>
         <input id="message" type="text" maxlength="200" placeholder="Message affiché dans le panneau (facultatif)">
         <button id="envoyer" style="margin-top:10px;width:100%;max-width:420px;background:var(--violet)">Envoyer les commandes</button>
@@ -207,7 +210,7 @@ const S = (v) => `${v > 0 ? "+" : ""}${F(v)}`;
 const col = (v) => (v > 0 ? "var(--up)" : v < 0 ? "var(--down)" : "#fff");
 const taux = (net, mise) => (mise ? `${(100 * net / mise).toFixed(1).replace(".", ",")} %` : "-");
 const jj = (d) => d.split("-").reverse().join("/");
-let data = null, periode = "jour";
+let data = null, periode = "jour", vue = "moi", partSel = "*";
 
 async function rpc(name, body) {
   const r = await fetch(`${U}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: K, Authorization: `Bearer ${K}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -255,11 +258,27 @@ function vie(t) {
   const txt = min < 1 ? "à l'instant" : min < 60 ? `il y a ${Math.round(min)} min` : min < 1440 ? `il y a ${Math.round(min / 60)} h` : new Date(t).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
   return { txt, cls: min <= 15 ? "vert" : min <= 120 ? "orangeb" : "gris" };
 }
+function estChercheur(p) { return p && (p.role === "chercheur" || /^chercheur$/i.test(String(p.pc || ""))); }
 function montrer() {
   if (!data) return;
   const proprio = data.role === "proprietaire";
-  $("qui").textContent = proprio ? "Propriétaire : tous les PC" : `Partenaire : ${data.nom}`;
-  const auj = data.aujourdhui, d0 = debut(auj), m = data.mises.filter((x) => x.day >= d0);
+  const allPcs = data.pcs || [];
+  const moiPcs = allPcs.filter(estChercheur);
+  const partPcs = allPcs.filter((p) => !estChercheur(p));
+  $("vueTabs").hidden = !proprio;
+  $("partFiltreBox").hidden = !proprio || vue !== "partenaires";
+  if (proprio && vue === "partenaires") {
+    const nomsP = [...new Set(partPcs.map((p) => p.pc).filter(Boolean))];
+    $("partFiltre").innerHTML = `<option value="*">Tous les partenaires (${nomsP.length})</option>` + nomsP.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+    if (partSel !== "*" && !nomsP.includes(partSel)) partSel = "*";
+    $("partFiltre").value = partSel;
+  }
+  const pcsVus = !proprio ? allPcs : vue === "moi" ? moiPcs : partSel === "*" ? partPcs : partPcs.filter((p) => p.pc === partSel);
+  const nomsVus = new Set(pcsVus.map((p) => p.pc));
+  $("qui").textContent = !proprio ? `Partenaire : ${data.nom}` : vue === "moi" ? "Propriétaire : Mon espace (Chercheur)" : partSel === "*" ? "Propriétaire : Partenaires" : `Propriétaire : ${partSel}`;
+  const auj = data.aujourdhui, d0 = debut(auj);
+  const m = data.mises.filter((x) => x.day >= d0 && (!proprio || nomsVus.has(x.pc)));
+  const heuresVues = (data.heures || []).filter((x) => !proprio || nomsVus.has(x.pc));
   const somme = (l) => l.reduce((a, x) => ({ n: a.n + Number(x.n), g: a.g + Number(x.g), mise: a.mise + Number(x.mise), net: a.net + Number(x.net) }), { n: 0, g: 0, mise: 0, net: 0 });
   const tot = somme(m);
   $("periode").textContent = periode === "jour" ? `Aujourd'hui (${jj(auj)}), mises automatiques réelles` : `Du ${jj(d0)} au ${jj(auj)} (${periode === "semaine" ? "semaine du lundi au dimanche" : "mois en cours"}), mises automatiques réelles`;
@@ -269,15 +288,15 @@ function montrer() {
   $("nb").textContent = tot.n.toLocaleString("fr-FR");
   $("gagnees").textContent = tot.n ? `${tot.g} (${Math.round(100 * tot.g / tot.n)} %)` : "0";
 
-  // Courbe: par heure aujourd'hui, par jour sur la semaine ou le mois. Proprietaire: total + une ligne par PC.
-  const pcsNoms = [...new Set((data.pcs || []).map((p) => p.pc).concat(m.map((x) => x.pc)))].sort();
+  // Courbe: par heure aujourd'hui, par jour sur la semaine ou le mois.
+  const pcsNoms = [...new Set(pcsVus.map((p) => p.pc).concat(m.map((x) => x.pc)))].sort();
   const couleur = (pc) => COUL[pcsNoms.indexOf(pc) % COUL.length];
   let labels, c;
   if (periode === "jour") {
-    const hmax = Math.max(0, ...data.heures.map((x) => Number(x.h)), new Date().getUTCHours() + 1);
+    const hmax = Math.max(0, ...heuresVues.map((x) => Number(x.h)), new Date().getUTCHours() + 1);
     const keys = Array.from({ length: Math.min(24, hmax + 1) }, (_, i) => i);
     labels = keys.map((k) => `${k} h`);
-    c = cumul(data.heures, "h", keys, (x) => x.pc);
+    c = cumul(heuresVues, "h", keys, (x) => x.pc);
     $("courbeTitre").textContent = "Net cumulé heure par heure (heure du Bénin)";
   } else {
     const keys = jours(d0, auj);
@@ -285,19 +304,19 @@ function montrer() {
     c = cumul(m, "day", keys, (x) => x.pc);
     $("courbeTitre").textContent = "Net cumulé jour par jour";
   }
-  const series = [{ n: proprio ? "Tous les PC" : "Net", v: c.tot, c: "#ffffff", w: 3 }];
+  const series = [{ n: proprio && vue === "partenaires" && partSel === "*" ? "Tous les partenaires" : "Net", v: c.tot, c: "#ffffff", w: 3 }];
   if (proprio && Object.keys(c.pcs).length > 1) for (const [pc, v] of Object.entries(c.pcs)) series.push({ n: pc, v, c: couleur(pc) });
   dessiner(labels, series);
 
-  // Par PC (+ total pour le proprietaire).
+  // Par PC.
   const byPc = {}; for (const x of m) { const e = (byPc[x.pc] ||= []); e.push(x); }
-  const rows = (data.pcs || []).map((p) => ({ p, s: somme(byPc[p.pc] || []) })).sort((a, b) => b.s.net - a.s.net);
-  $("pcsTitre").textContent = proprio ? "Par PC (comparaison)" : "Mon PC";
+  const rows = pcsVus.map((p) => ({ p, s: somme(byPc[p.pc] || []) })).sort((a, b) => b.s.net - a.s.net);
+  $("pcsTitre").textContent = !proprio || vue === "moi" ? "Mon PC" : "Partenaires";
   const autoTxt = (a) => (a === true ? '<span class="pastille vert">allumé</span>' : a === false ? '<span class="pastille gris">éteint</span>' : '<span class="muted">inconnu</span>');
   $("pcs").innerHTML = rows.map(({ p, s }) => {
     const v = vie(p.vu || p.derniere_mise);
-    return `<tr><td data-l="PC"><span style="color:${proprio ? couleur(p.pc) : "#fff"}">●</span> ${esc(p.pc)}${p.version ? ` <span class="muted">${esc(p.version)}</span>` : ""}</td><td data-l="Dernier signe de vie"><span class="pastille ${v.cls}">${esc(v.txt)}</span></td><td data-l="Automatique">${autoTxt(p.auto)}</td><td data-l="Mises">${s.n}</td><td data-l="Budget">${F(s.mise)}</td><td data-l="Net" style="color:${col(s.net)}"><b>${S(s.net)}</b></td><td data-l="Taux">${taux(s.net, s.mise)}</td></tr>`;
-  }).join("") + (proprio && rows.length > 1 ? `<tr class="total"><td data-l="">Total des PC</td><td data-l=""></td><td data-l=""></td><td data-l="Mises">${tot.n}</td><td data-l="Budget">${F(tot.mise)}</td><td data-l="Net" style="color:${col(tot.net)}">${S(tot.net)}</td><td data-l="Taux">${taux(tot.net, tot.mise)}</td></tr>` : "") || '<tr><td>Aucun PC</td></tr>';
+    return `<tr><td data-l="PC"><span style="color:${proprio && rows.length > 1 ? couleur(p.pc) : "#fff"}">●</span> ${esc(p.pc)}${p.version ? ` <span class="muted">${esc(p.version)}</span>` : ""}</td><td data-l="Dernier signe de vie"><span class="pastille ${v.cls}">${esc(v.txt)}</span></td><td data-l="Automatique">${autoTxt(p.auto)}</td><td data-l="Mises">${s.n}</td><td data-l="Budget">${F(s.mise)}</td><td data-l="Net" style="color:${col(s.net)}"><b>${S(s.net)}</b></td><td data-l="Taux">${taux(s.net, s.mise)}</td></tr>`;
+  }).join("") + (proprio && rows.length > 1 ? `<tr class="total"><td data-l="">Total</td><td data-l=""></td><td data-l=""></td><td data-l="Mises">${tot.n}</td><td data-l="Budget">${F(tot.mise)}</td><td data-l="Net" style="color:${col(tot.net)}">${S(tot.net)}</td><td data-l="Taux">${taux(tot.net, tot.mise)}</td></tr>` : "") || '<tr><td>Aucun PC</td></tr>';
 
   // Par groupe.
   const byG = {}; for (const x of m) (byG[x.groupe] ||= []).push(x);
@@ -309,27 +328,38 @@ function montrer() {
   const U1 = (u) => `${u > 0 ? "+" : ""}${(Math.round(u * 10) / 10).toLocaleString("fr-FR")} u`;
   $("signaux").innerHTML = Object.keys(sg).length ? Object.entries(sg).map(([k, e]) => `<tr><td data-l="Groupe">${esc(k)}</td><td data-l="Signaux">${e.n}</td><td data-l="Gagnés">${e.g}</td><td data-l="Résultat" style="color:${col(e.u)}"><b>${U1(e.u)}</b></td></tr>`).join("") : '<tr><td class="muted">Aucun signal joué sur cette période</td></tr>';
 
-  // Budget commun: seulement ce que la base contient.
-  const bud = (data.pcs || []).filter((p) => p.budget && typeof p.budget === "object" && Object.keys(p.budget).length);
+  // Budget commun: seulement les PC de l'onglet actif.
+  const bud = pcsVus.filter((p) => p.budget && typeof p.budget === "object" && Object.keys(p.budget).length);
   $("budgetCommun").hidden = !bud.length;
   $("budgetCommunCorps").innerHTML = bud.map((p) => `<div style="margin-top:6px"><b>${esc(p.pc)}</b><div class="muted">${Object.entries(p.budget).map(([k, v]) => `${esc(k)} : ${esc(typeof v === "object" ? JSON.stringify(v) : v)}`).join(" · ")}</div></div>`).join("");
 
-  // Commandes (proprietaire) ou consignes en lecture (partenaire).
+  // Commandes (proprietaire, isolees par PC) ou consignes en lecture (partenaire).
   const cs = data.consignes || {};
   $("commandes").hidden = !proprio;
   $("consignesLues").hidden = proprio;
+  if ($("accesBox")) $("accesBox").hidden = !proprio || vue !== "partenaires";
   if (proprio) {
-    $("auto").value = cs.auto === false ? "0" : "1";
-    $("fams").innerHTML = FAMS.map(([k, n]) => `<label class="sw"><span>${n}</span><select data-f="${k}"><option value="1">libre</option><option value="0" ${cs.groupes?.[k] === false ? "selected" : ""}>éteint partout</option></select></label>`).join("");
-    if (document.activeElement !== $("message")) $("message").value = cs.message || "";
-    $("cmdEtat").textContent = cs.maj ? `Dernières commandes : ${new Date(cs.maj).toLocaleString("fr-FR")}` : "";
+    const cibles = vue === "moi" ? [...new Set(moiPcs.map((p) => p.pc).filter(Boolean))] : [...new Set(partPcs.map((p) => p.pc).filter(Boolean))];
+    if (!cibles.length && vue === "moi") cibles.push("Chercheur");
+    $("cmdPcBox").hidden = vue === "moi" && cibles.length <= 1;
+    const prevCmd = $("cmdPc").value;
+    $("cmdPc").innerHTML = cibles.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("") || `<option value="Chercheur">Chercheur</option>`;
+    if (vue === "partenaires" && partSel !== "*" && cibles.includes(partSel)) $("cmdPc").value = partSel;
+    else if (prevCmd && cibles.includes(prevCmd)) $("cmdPc").value = prevCmd;
+    const cible = $("cmdPc").value || "Chercheur";
+    const monCs = (cs.par_pc && cs.par_pc[cible]) || cs;
+    $("cmdTitre").textContent = vue === "moi" ? `Commandes pour ${cible} (vous seul)` : `Commandes pour ${cible}`;
+    $("auto").value = monCs.auto === false ? "0" : "1";
+    $("fams").innerHTML = FAMS.map(([k, n]) => `<label class="sw"><span>${n}</span><select data-f="${k}"><option value="1">libre</option><option value="0" ${monCs.groupes?.[k] === false ? "selected" : ""}>éteint sur ce PC</option></select></label>`).join("");
+    if (document.activeElement !== $("message")) $("message").value = monCs.message || "";
+    $("cmdEtat").textContent = monCs.maj ? `Dernières commandes (${cible}) : ${new Date(monCs.maj).toLocaleString("fr-FR")}` : "";
     const curRaz = $("razPc").value;
-    const noms = [...new Set((data.pcs || []).map((p) => p.pc).filter(Boolean))];
-    $("razPc").innerHTML = `<option value="*">Tous les PC</option>` + noms.map((n) => {
-      const p = (data.pcs || []).find((x) => x.pc === n), det = p?.budget?.dette ? ` (dette ${p.budget.dette})` : "";
+    $("razPc").innerHTML = cibles.map((n) => {
+      const p = allPcs.find((x) => x.pc === n), det = p?.budget?.dette ? ` (dette ${p.budget.dette})` : "";
       return `<option value="${esc(n)}">${esc(n + det)}</option>`;
     }).join("");
-    if (curRaz && [...$("razPc").options].some((o) => o.value === curRaz)) $("razPc").value = curRaz;
+    if (cibles.includes(cible)) $("razPc").value = cible;
+    else if (curRaz && cibles.includes(curRaz)) $("razPc").value = curRaz;
   } else {
     const off = FAMS.filter(([k]) => cs.groupes?.[k] === false).map(([, n]) => n);
     $("consignesTexte").textContent = `Mise automatique ${cs.auto === false ? "arrêtée par le propriétaire" : "autorisée"}${off.length ? ` · groupes éteints : ${off.join(", ")}` : ""}${cs.message ? ` · message : « ${cs.message} »` : ""}`;
@@ -457,19 +487,23 @@ function demanderCode(msg) { $("attente").hidden = true; $("app").hidden = true;
 $("codeOk").onclick = () => { localStorage.ljCode = $("codeIn").value; $("codeIn").value = ""; charger(); };
 $("codeIn").onkeydown = (e) => { if (e.key === "Enter") $("codeOk").click(); };
 for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => { periode = b.dataset.p; for (const x of document.querySelectorAll("[data-p]")) x.classList.toggle("on", x === b); montrer(); };
+for (const b of document.querySelectorAll("[data-v]")) b.onclick = () => { vue = b.dataset.v; for (const x of document.querySelectorAll("[data-v]")) x.classList.toggle("on", x === b); montrer(); };
+$("partFiltre").onchange = () => { partSel = $("partFiltre").value; montrer(); };
+$("cmdPc").onchange = () => { montrer(); };
 $("rafraichir").onclick = (e) => { e.preventDefault(); charger(); };
 $("oublier").onclick = (e) => { e.preventDefault(); delete localStorage.ljCode; data = null; rel = { pc: null, jour: null }; demanderCode(""); };
 $("envoyer").onclick = async () => {
+  const pc = $("cmdPc").value || "Chercheur";
   const groupes = Object.fromEntries([...document.querySelectorAll("[data-f]")].map((s) => [s.dataset.f, s.value === "1"]));
   const auto = $("auto").value === "1", off = FAMS.filter(([k]) => !groupes[k]).map(([, n]) => n);
-  const txt = `Envoyer à tous les PC : mise automatique ${auto ? "autorisée" : "ARRÊTÉE"}${off.length ? `, ${off.join(", ")} éteint(s)` : ""} ?`;
+  const txt = `Envoyer UNIQUEMENT à ${pc} : mise automatique ${auto ? "autorisée" : "ARRÊTÉE"}${off.length ? `, ${off.join(", ")} éteint(s)` : ""} ? (Les autres PC ne sont pas touchés.)`;
   if (!confirm(txt)) return;
   $("cmdErr").textContent = "";
   try {
-    const r = await rpc("luckyjet_consigner", { p_code: localStorage.ljCode, p_auto: auto, p_groupes: groupes, p_message: $("message").value });
+    const r = await rpc("luckyjet_consigner_pc", { p_code: localStorage.ljCode, p_pc: pc, p_auto: auto, p_groupes: groupes, p_message: $("message").value });
     if (r.erreur) return void ($("cmdErr").textContent = r.erreur);
     data.consignes = r; montrer();
-    $("cmdEtat").textContent = "Envoyé. Les PC l'appliquent à la minute suivante.";
+    $("cmdEtat").textContent = `Envoyé à ${pc} uniquement. Appliqué à la minute suivante.`;
   } catch (e) { $("cmdErr").textContent = `Pas envoyé (${e.message}).`; }
 };
 $("razBtn").onclick = async () => {
