@@ -134,6 +134,15 @@
         <button id="envoyer" style="margin-top:10px;width:100%;max-width:420px;background:var(--violet)">Envoyer les commandes</button>
         <div id="cmdErr" class="err"></div>
         <div id="cmdEtat" class="muted" style="margin-top:6px"></div>
+        <div style="border-top:1px solid var(--ligne);margin-top:14px;padding-top:12px">
+          <h2>Accepter la perte et repartir à zéro (dette)</h2>
+          <div class="muted">Efface la dette en instance sur le PC choisi dans la minute qui suit, sans toucher au reste des réglages.</div>
+          <label class="sw"><span>PC concerné</span><select id="razPc"></select></label>
+          <label class="sw"><span>Arrêter Auto réel en même temps</span><select id="razStop"><option value="0">non (repart à dette 0)</option><option value="1">oui (arrêter Auto réel)</option></select></label>
+          <button id="razBtn" style="margin-top:10px;width:100%;max-width:420px;background:var(--orange)">Effacer la dette et repartir à zéro</button>
+          <div id="razErr" class="err"></div>
+          <div id="razEtat" class="muted" style="margin-top:6px"></div>
+        </div>
       </section>
       <section class="card large" id="accesBox" hidden>
         <h2>Accès automatiques des PC</h2>
@@ -314,6 +323,13 @@ function montrer() {
     $("fams").innerHTML = FAMS.map(([k, n]) => `<label class="sw"><span>${n}</span><select data-f="${k}"><option value="1">libre</option><option value="0" ${cs.groupes?.[k] === false ? "selected" : ""}>éteint partout</option></select></label>`).join("");
     if (document.activeElement !== $("message")) $("message").value = cs.message || "";
     $("cmdEtat").textContent = cs.maj ? `Dernières commandes : ${new Date(cs.maj).toLocaleString("fr-FR")}` : "";
+    const curRaz = $("razPc").value;
+    const noms = [...new Set((data.pcs || []).map((p) => p.pc).filter(Boolean))];
+    $("razPc").innerHTML = `<option value="*">Tous les PC</option>` + noms.map((n) => {
+      const p = (data.pcs || []).find((x) => x.pc === n), det = p?.budget?.dette ? ` (dette ${p.budget.dette})` : "";
+      return `<option value="${esc(n)}">${esc(n + det)}</option>`;
+    }).join("");
+    if (curRaz && [...$("razPc").options].some((o) => o.value === curRaz)) $("razPc").value = curRaz;
   } else {
     const off = FAMS.filter(([k]) => cs.groupes?.[k] === false).map(([, n]) => n);
     $("consignesTexte").textContent = `Mise automatique ${cs.auto === false ? "arrêtée par le propriétaire" : "autorisée"}${off.length ? ` · groupes éteints : ${off.join(", ")}` : ""}${cs.message ? ` · message : « ${cs.message} »` : ""}`;
@@ -455,6 +471,18 @@ $("envoyer").onclick = async () => {
     data.consignes = r; montrer();
     $("cmdEtat").textContent = "Envoyé. Les PC l'appliquent à la minute suivante.";
   } catch (e) { $("cmdErr").textContent = `Pas envoyé (${e.message}).`; }
+};
+$("razBtn").onclick = async () => {
+  const pc = $("razPc").value, stop = $("razStop").value === "1";
+  const qui = pc === "*" ? "TOUS les PC" : pc;
+  if (!confirm(`Accepter la perte et effacer la dette en instance sur ${qui}${stop ? " (et arrêter Auto réel)" : " (et repartir à dette 0)"} ?`)) return;
+  $("razErr").textContent = "";
+  try {
+    const r = await rpc("luckyjet_raz_dette", { p_code: localStorage.ljCode, p_pc: pc, p_stop: stop });
+    if (r.erreur) return void ($("razErr").textContent = r.erreur);
+    data.consignes = r; montrer();
+    $("razEtat").textContent = `Envoyé pour ${qui} (${new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}). Appliqué à la minute suivante.`;
+  } catch (e) { $("razErr").textContent = `Pas envoyé (${e.message}).`; }
 };
 preparer().then((refus) => {
   if (refus) { $("lien").textContent = refus; $("lien").hidden = false; return; }
