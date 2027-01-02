@@ -24,6 +24,9 @@
   button { border: 0; border-radius: 10px; padding: 10px 12px; font-weight: 700; color: #fff; background: var(--off); font-size: 14px; cursor: pointer; }
   .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 420px; }
   .tabs button.on { background: var(--violet); }
+  .sec-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; margin-top: 10px; }
+  .sec-tabs button { padding: 9px 6px; font-size: 13px; }
+  .sec-tabs button.on { background: var(--violet); }
   input[type=password], input[type=text] { width: 100%; padding: 10px; border-radius: 10px; border: 0; font-size: 16px; margin-top: 6px; }
   select { padding: 6px; border-radius: 8px; font-size: 14px; }
   label.sw { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--ligne); }
@@ -83,12 +86,15 @@
   <div id="app" hidden>
     <div id="vueTabs" class="tabs" style="margin-top:10px;grid-template-columns:1fr 1fr" hidden><button data-v="moi" class="on">Mon espace</button><button data-v="partenaires">Partenaires</button></div>
     <div id="partFiltreBox" style="margin-top:8px" hidden><label class="muted">Partenaire <select id="partFiltre"></select></label></div>
-    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px">
-      <div class="tabs" style="flex:1;min-width:220px"><button data-p="jour" class="on">Jour</button><button data-p="semaine">Semaine</button><button data-p="mois">Mois</button></div>
-      <button id="goCmd" hidden style="background:var(--orange);padding:10px 12px;white-space:nowrap">Commandes ↓</button>
+    <div id="secTabs" class="sec-tabs">
+      <button data-t="resume" class="on">Résumé</button>
+      <button data-t="details">Dettes &amp; Groupes</button>
+      <button data-t="releve">Relevé</button>
+      <button data-t="cmd" id="tabCmd" hidden>Commandes</button>
     </div>
+    <div id="perTabs" class="tabs" style="margin-top:10px"><button data-p="jour" class="on">Jour</button><button data-p="semaine">Semaine</button><button data-p="mois">Mois</button></div>
     <div class="grille">
-      <section class="card large">
+      <section class="card large" data-tab="resume">
         <div class="muted" id="periode"></div>
         <div class="chiffres">
           <div>Net<b id="net" class="big"></b></div>
@@ -98,13 +104,13 @@
           <div>Gagnées<b id="gagnees"></b></div>
         </div>
       </section>
-      <section class="card large">
+      <section class="card large" data-tab="resume">
         <h2>Courbe du net</h2>
         <div class="muted" id="courbeTitre"></div>
         <div id="courbe"></div>
         <div id="legende" class="leg"></div>
       </section>
-      <section class="card large" id="cyclesBox">
+      <section class="card large" id="cyclesBox" data-tab="details">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <h2 style="margin:0">Dettes récupérées (tours · tous PC)</h2>
           <select id="cycFiltre"></select>
@@ -113,19 +119,19 @@
         <div id="cycGraph" style="margin-top:6px"></div>
         <table class="fiches" style="margin-top:8px"><thead><tr><th>Tours</th><th>Dettes récupérées</th><th>%</th><th>Cumul %</th></tr></thead><tbody id="cycTable"></tbody></table>
       </section>
-      <section class="card large">
+      <section class="card large" data-tab="resume">
         <h2 id="pcsTitre">Par PC</h2>
         <table class="fiches"><thead><tr><th>PC</th><th>Vu</th><th>Auto</th><th>Mises</th><th>Misé</th><th>Net</th><th>Taux</th></tr></thead><tbody id="pcs"></tbody></table>
       </section>
-      <section class="card">
+      <section class="card" data-tab="details">
         <h2>Par groupe</h2>
         <table class="fiches"><thead><tr><th>Groupe</th><th>Mises</th><th>Gagnées</th><th>Misé</th><th>Net</th><th>Taux</th></tr></thead><tbody id="groupes"></tbody></table>
       </section>
-      <section class="card">
+      <section class="card" data-tab="details">
         <h2>Signaux (en u)</h2>
         <table class="fiches"><thead><tr><th>Groupe</th><th>Signaux</th><th>Gagnés</th><th>Résultat</th></tr></thead><tbody id="signaux"></tbody></table>
       </section>
-      <section class="card large" id="releve">
+      <section class="card large" id="releve" data-tab="releve">
         <h2>Relevé du soir (23 h 59)</h2>
         <div id="relPcBox" style="margin-top:8px" hidden><label class="muted">PC <select id="relPc"></select></label></div>
         <div class="releve-nav"><button id="relAvant">◀</button><input id="relDate" type="date"><button id="relApres">▶</button></div>
@@ -133,11 +139,11 @@
         <div id="relCorps"></div>
       </section>
       <!-- Budget commun: affiche seulement ce que l'extension envoie dans la base (luckyjet_pc_etat.budget). -->
-      <section class="card large" id="budgetCommun" hidden>
+      <section class="card large" id="budgetCommun" data-tab="resume" hidden>
         <h2>Budget commun</h2>
         <div id="budgetCommunCorps"></div>
       </section>
-      <section class="card large" id="commandes" hidden>
+      <section class="card large" id="commandes" data-tab="cmd" hidden>
         <h2 id="cmdTitre">Commandes</h2>
         <div class="muted" id="cmdSub">Appliquées sous 1 min sur ce PC seul.</div>
         <div id="cmdPcBox" hidden><label class="sw"><span>PC</span><select id="cmdPc"></select></label></div>
@@ -156,12 +162,12 @@
           <div id="razEtat" class="muted" style="margin-top:6px"></div>
         </div>
       </section>
-      <section class="card large" id="accesBox" hidden>
+      <section class="card large" id="accesBox" data-tab="cmd" hidden>
         <h2>Accès partenaires</h2>
         <table class="fiches" style="margin-top:6px"><thead><tr><th>PC</th><th>Demandé</th><th>État</th><th>Vu</th><th>Valable jusqu'au</th><th></th></tr></thead><tbody id="acces"></tbody></table>
         <div id="accesErr" class="err"></div>
       </section>
-      <section class="card large" id="consignesLues" hidden>
+      <section class="card large" id="consignesLues" data-tab="resume" hidden>
         <h2>Consignes du propriétaire</h2>
         <div id="consignesTexte" class="muted"></div>
       </section>
@@ -218,7 +224,22 @@ const S = (v) => `${v > 0 ? "+" : ""}${F(v)}`;
 const col = (v) => (v > 0 ? "var(--up)" : v < 0 ? "var(--down)" : "#fff");
 const taux = (net, mise) => (mise ? `${(100 * net / mise).toFixed(1).replace(".", ",")} %` : "-");
 const jj = (d) => d.split("-").reverse().join("/");
-let data = null, periode = "jour", vue = "moi", partSel = "*", cycSel = "tous";
+let data = null, periode = "jour", vue = "moi", partSel = "*", cycSel = "tous", onglet = "resume";
+function appliquerOnglet() {
+  const proprio = data?.role === "proprietaire";
+  if (!proprio && onglet === "cmd") onglet = "resume";
+  $("tabCmd").hidden = !proprio;
+  $("perTabs").hidden = onglet === "releve" || onglet === "cmd";
+  for (const b of document.querySelectorAll("[data-t]")) b.classList.toggle("on", b.dataset.t === onglet);
+  for (const s of document.querySelectorAll("section[data-tab]")) {
+    const ok = s.dataset.tab === onglet;
+    if (s.id === "budgetCommun") s.hidden = !ok || !$("budgetCommunCorps").innerHTML;
+    else if (s.id === "commandes") s.hidden = !ok || !proprio;
+    else if (s.id === "accesBox") s.hidden = !ok || !proprio;
+    else if (s.id === "consignesLues") s.hidden = !ok || proprio;
+    else s.hidden = !ok;
+  }
+}
 
 async function rpc(name, body) {
   const r = await fetch(`${U}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: K, Authorization: `Bearer ${K}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -388,10 +409,7 @@ function montrer() {
 
   // Commandes (proprietaire, isolees par PC) ou consignes en lecture (partenaire).
   const cs = data.consignes || {};
-  $("commandes").hidden = !proprio;
-  $("goCmd").hidden = !proprio;
-  $("consignesLues").hidden = proprio;
-  if ($("accesBox")) $("accesBox").hidden = !proprio || vue !== "partenaires";
+  appliquerOnglet();
   if (proprio) {
     const cibles = vue === "moi" ? [...new Set(moiPcs.map((p) => p.pc).filter(Boolean))] : [...new Set(partPcs.map((p) => p.pc).filter(Boolean))];
     if (!cibles.length && vue === "moi") cibles.push("Chercheur");
@@ -516,7 +534,8 @@ async function chargerAcces() {
     const r = await rpc("luckyjet_acces_liste", { p_code: localStorage.ljCode });
     if (r.erreur) return;
     if (document.querySelector("[data-fin][data-saisie], [data-fin]:focus")) return; // date en cours de choix: ne pas l'effacer
-    $("accesBox").hidden = false; montrerAcces(r.acces || []);
+    montrerAcces(r.acces || []);
+    appliquerOnglet();
   } catch (_) { /* fonction pas encore installee */ }
 }
 
@@ -542,10 +561,10 @@ $("codeOk").onclick = () => { localStorage.ljCode = $("codeIn").value; $("codeIn
 $("codeIn").onkeydown = (e) => { if (e.key === "Enter") $("codeOk").click(); };
 for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => { periode = b.dataset.p; for (const x of document.querySelectorAll("[data-p]")) x.classList.toggle("on", x === b); montrer(); };
 for (const b of document.querySelectorAll("[data-v]")) b.onclick = () => { vue = b.dataset.v; for (const x of document.querySelectorAll("[data-v]")) x.classList.toggle("on", x === b); montrer(); };
+for (const b of document.querySelectorAll("[data-t]")) b.onclick = () => { onglet = b.dataset.t; appliquerOnglet(); if (data && (onglet === "resume" || onglet === "details")) montrer(); };
 $("partFiltre").onchange = () => { partSel = $("partFiltre").value; montrer(); };
 $("cycFiltre").onchange = () => { cycSel = $("cycFiltre").value; montrerCycles(debut(data.aujourdhui)); };
 $("cmdPc").onchange = () => { montrer(); };
-$("goCmd").onclick = () => $("commandes").scrollIntoView({ behavior: "smooth" });
 $("rafraichir").onclick = (e) => { e.preventDefault(); charger(); };
 $("oublier").onclick = (e) => { e.preventDefault(); delete localStorage.ljCode; data = null; rel = { pc: null, jour: null }; demanderCode(""); };
 $("envoyer").onclick = async () => {
