@@ -81,15 +81,18 @@
   </section>
   <section id="lien" class="card" hidden>Ouvrez d'abord le lien complet reçu en privé (il règle la page une fois pour toutes sur cet appareil).</section>
   <div id="app" hidden>
-    <div id="vueTabs" class="tabs" style="margin-top:10px;grid-template-columns:1fr 1fr" hidden><button data-v="moi" class="on">Mon espace (Chercheur)</button><button data-v="partenaires">Partenaires</button></div>
-    <div id="partFiltreBox" style="margin-top:8px" hidden><label class="muted">Partenaire affiché <select id="partFiltre"></select></label></div>
-    <div class="tabs" style="margin-top:10px"><button data-p="jour" class="on">Aujourd'hui</button><button data-p="semaine">Semaine</button><button data-p="mois">Mois</button></div>
+    <div id="vueTabs" class="tabs" style="margin-top:10px;grid-template-columns:1fr 1fr" hidden><button data-v="moi" class="on">Mon espace</button><button data-v="partenaires">Partenaires</button></div>
+    <div id="partFiltreBox" style="margin-top:8px" hidden><label class="muted">Partenaire <select id="partFiltre"></select></label></div>
+    <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:10px">
+      <div class="tabs" style="flex:1;min-width:220px"><button data-p="jour" class="on">Jour</button><button data-p="semaine">Semaine</button><button data-p="mois">Mois</button></div>
+      <button id="goCmd" hidden style="background:var(--orange);padding:10px 12px;white-space:nowrap">Commandes ↓</button>
+    </div>
     <div class="grille">
       <section class="card large">
         <div class="muted" id="periode"></div>
         <div class="chiffres">
           <div>Net<b id="net" class="big"></b></div>
-          <div>Budget (total misé)<b id="budget"></b></div>
+          <div>Misé<b id="budget"></b></div>
           <div>Taux<b id="taux"></b></div>
           <div>Mises<b id="nb"></b></div>
           <div>Gagnées<b id="gagnees"></b></div>
@@ -103,22 +106,20 @@
       </section>
       <section class="card large">
         <h2 id="pcsTitre">Par PC</h2>
-        <table class="fiches"><thead><tr><th>PC</th><th>Dernier signe de vie</th><th>Automatique</th><th>Mises</th><th>Budget</th><th>Net</th><th>Taux</th></tr></thead><tbody id="pcs"></tbody></table>
+        <table class="fiches"><thead><tr><th>PC</th><th>Vu</th><th>Auto</th><th>Mises</th><th>Misé</th><th>Net</th><th>Taux</th></tr></thead><tbody id="pcs"></tbody></table>
       </section>
       <section class="card">
         <h2>Par groupe</h2>
-        <table class="fiches"><thead><tr><th>Groupe</th><th>Mises</th><th>Gagnées</th><th>Budget</th><th>Net</th><th>Taux</th></tr></thead><tbody id="groupes"></tbody></table>
+        <table class="fiches"><thead><tr><th>Groupe</th><th>Mises</th><th>Gagnées</th><th>Misé</th><th>Net</th><th>Taux</th></tr></thead><tbody id="groupes"></tbody></table>
       </section>
       <section class="card">
-        <h2>Signaux joués (en u)</h2>
-        <div class="muted">Résultat des signaux en unités de mise (1 u = le montant d'une mise).</div>
+        <h2>Signaux (en u)</h2>
         <table class="fiches"><thead><tr><th>Groupe</th><th>Signaux</th><th>Gagnés</th><th>Résultat</th></tr></thead><tbody id="signaux"></tbody></table>
       </section>
       <section class="card large" id="releve">
-        <h2>Relevé du soir</h2>
-        <div class="muted">Capture du panneau faite à 23 h 59 sur chaque PC, et les chiffres du jour.</div>
+        <h2>Relevé du soir (23 h 59)</h2>
         <div id="relPcBox" style="margin-top:8px" hidden><label class="muted">PC <select id="relPc"></select></label></div>
-        <div class="releve-nav"><button id="relAvant">◀ Précédent</button><input id="relDate" type="date"><button id="relApres">Suivant ▶</button></div>
+        <div class="releve-nav"><button id="relAvant">◀</button><input id="relDate" type="date"><button id="relApres">▶</button></div>
         <div id="relEtat" class="muted" style="margin-top:8px"></div>
         <div id="relCorps"></div>
       </section>
@@ -129,28 +130,26 @@
       </section>
       <section class="card large" id="commandes" hidden>
         <h2 id="cmdTitre">Commandes</h2>
-        <div class="muted" id="cmdSub">Valables uniquement sur le PC choisi, à la minute suivante. N'impacte jamais les autres PC.</div>
-        <div id="cmdPcBox" hidden><label class="sw"><span>PC concerné</span><select id="cmdPc"></select></label></div>
-        <label class="sw"><span>Mise automatique</span><select id="auto"><option value="1">autorisée</option><option value="0">arrêtée sur ce PC</option></select></label>
+        <div class="muted" id="cmdSub">Appliquées sous 1 min sur ce PC seul.</div>
+        <div id="cmdPcBox" hidden><label class="sw"><span>PC</span><select id="cmdPc"></select></label></div>
+        <label class="sw"><span>Auto réel</span><select id="auto"><option value="1">autorisé</option><option value="0">arrêté</option></select></label>
         <div id="fams"></div>
-        <input id="message" type="text" maxlength="200" placeholder="Message affiché dans le panneau (facultatif)">
-        <button id="envoyer" style="margin-top:10px;width:100%;max-width:420px;background:var(--violet)">Envoyer les commandes</button>
+        <input id="message" type="text" maxlength="200" placeholder="Message sur le panneau (facultatif)">
+        <button id="envoyer" style="margin-top:10px;width:100%;max-width:420px;background:var(--violet)">Appliquer</button>
         <div id="cmdErr" class="err"></div>
         <div id="cmdEtat" class="muted" style="margin-top:6px"></div>
         <div style="border-top:1px solid var(--ligne);margin-top:14px;padding-top:12px">
-          <h2>Accepter la perte et repartir à zéro (dette)</h2>
-          <div class="muted">Efface la dette en instance sur le PC choisi dans la minute qui suit, sans toucher au reste des réglages.</div>
-          <label class="sw"><span>PC concerné</span><select id="razPc"></select></label>
-          <label class="sw"><span>Arrêter Auto réel en même temps</span><select id="razStop"><option value="0">non (repart à dette 0)</option><option value="1">oui (arrêter Auto réel)</option></select></label>
-          <button id="razBtn" style="margin-top:10px;width:100%;max-width:420px;background:var(--orange)">Effacer la dette et repartir à zéro</button>
+          <h2>Effacer la dette</h2>
+          <label class="sw"><span>PC</span><select id="razPc"></select></label>
+          <label class="sw"><span>Arrêter Auto réel</span><select id="razStop"><option value="0">non</option><option value="1">oui</option></select></label>
+          <button id="razBtn" style="margin-top:10px;width:100%;max-width:420px;background:var(--orange)">Remettre la dette à 0</button>
           <div id="razErr" class="err"></div>
           <div id="razEtat" class="muted" style="margin-top:6px"></div>
         </div>
       </section>
       <section class="card large" id="accesBox" hidden>
-        <h2>Accès automatiques des PC</h2>
-        <div class="muted">Chaque extension demande son accès toute seule. Validez seulement une demande attendue (bon PC, au bon moment) ; un accès validé ne voit que son PC, sans commande.</div>
-        <table class="fiches" style="margin-top:6px"><thead><tr><th>PC</th><th>Demandé le</th><th>État</th><th>Dernière visite</th><th>Valable jusqu'au</th><th></th></tr></thead><tbody id="acces"></tbody></table>
+        <h2>Accès partenaires</h2>
+        <table class="fiches" style="margin-top:6px"><thead><tr><th>PC</th><th>Demandé</th><th>État</th><th>Vu</th><th>Valable jusqu'au</th><th></th></tr></thead><tbody id="acces"></tbody></table>
         <div id="accesErr" class="err"></div>
       </section>
       <section class="card large" id="consignesLues" hidden>
@@ -323,19 +322,26 @@ function montrer() {
   const gr = Object.entries(byG).map(([k, l]) => [k, somme(l)]).sort((a, b) => b[1].net - a[1].net);
   $("groupes").innerHTML = gr.length ? gr.map(([k, s]) => `<tr><td data-l="Groupe">${esc(k)}</td><td data-l="Mises">${s.n}</td><td data-l="Gagnées">${s.g}</td><td data-l="Budget">${F(s.mise)}</td><td data-l="Net" style="color:${col(s.net)}"><b>${S(s.net)}</b></td><td data-l="Taux">${taux(s.net, s.mise)}</td></tr>`).join("") : '<tr><td class="muted">Aucune mise sur cette période</td></tr>';
 
-  // Signaux joues, en u.
-  const sg = {}; for (const x of data.signaux.filter((x) => x.jour >= d0)) { const e = (sg[x.groupe] ||= { n: 0, g: 0, u: 0 }); e.n += Number(x.n); e.g += Number(x.g); e.u += Number(x.u); }
+  // Signaux joues, en u (filtres sur l'onglet actif).
+  const sg = {}; for (const x of data.signaux.filter((x) => x.jour >= d0 && (!proprio || nomsVus.has(x.pc)))) { const e = (sg[x.groupe] ||= { n: 0, g: 0, u: 0 }); e.n += Number(x.n); e.g += Number(x.g); e.u += Number(x.u); }
   const U1 = (u) => `${u > 0 ? "+" : ""}${(Math.round(u * 10) / 10).toLocaleString("fr-FR")} u`;
   $("signaux").innerHTML = Object.keys(sg).length ? Object.entries(sg).map(([k, e]) => `<tr><td data-l="Groupe">${esc(k)}</td><td data-l="Signaux">${e.n}</td><td data-l="Gagnés">${e.g}</td><td data-l="Résultat" style="color:${col(e.u)}"><b>${U1(e.u)}</b></td></tr>`).join("") : '<tr><td class="muted">Aucun signal joué sur cette période</td></tr>';
 
-  // Budget commun: seulement les PC de l'onglet actif.
+  // Budget commun: cases propres par PC, texte court.
   const bud = pcsVus.filter((p) => p.budget && typeof p.budget === "object" && Object.keys(p.budget).length);
   $("budgetCommun").hidden = !bud.length;
-  $("budgetCommunCorps").innerHTML = bud.map((p) => `<div style="margin-top:6px"><b>${esc(p.pc)}</b><div class="muted">${Object.entries(p.budget).map(([k, v]) => `${esc(k)} : ${esc(typeof v === "object" ? JSON.stringify(v) : v)}`).join(" · ")}</div></div>`).join("");
+  const kort = (b) => {
+    const ordre = [["net du jour", "Net jour"], ["dette", "Dette"], ["capital", "Capital"], ["objectif", "Objectif"], ["total misé", "Misé"], ["mises", "Mises"]];
+    const cases = ordre.filter(([k]) => b[k] != null).map(([k, l]) => `<div><span class="muted">${l}</span><b style="font-size:16px">${esc(b[k])}</b></div>`).join("");
+    const extra = [b["en pause"] ? `Pause : ${b["en pause"]}` : "", b.IA ? `IA : ${b.IA}` : ""].filter(Boolean);
+    return `${cases ? `<div class="chiffres">${cases}</div>` : ""}${extra.map((t) => `<div class="muted" style="margin-top:6px">${esc(t)}</div>`).join("")}`;
+  };
+  $("budgetCommunCorps").innerHTML = bud.map((p) => `<div style="margin-top:10px"><b>${esc(p.pc)}</b>${p.budget.mode ? ` <span class="pastille gris">${esc(p.budget.mode)}</span>` : ""}${kort(p.budget)}</div>`).join("");
 
   // Commandes (proprietaire, isolees par PC) ou consignes en lecture (partenaire).
   const cs = data.consignes || {};
   $("commandes").hidden = !proprio;
+  $("goCmd").hidden = !proprio;
   $("consignesLues").hidden = proprio;
   if ($("accesBox")) $("accesBox").hidden = !proprio || vue !== "partenaires";
   if (proprio) {
@@ -490,6 +496,7 @@ for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => { perio
 for (const b of document.querySelectorAll("[data-v]")) b.onclick = () => { vue = b.dataset.v; for (const x of document.querySelectorAll("[data-v]")) x.classList.toggle("on", x === b); montrer(); };
 $("partFiltre").onchange = () => { partSel = $("partFiltre").value; montrer(); };
 $("cmdPc").onchange = () => { montrer(); };
+$("goCmd").onclick = () => $("commandes").scrollIntoView({ behavior: "smooth" });
 $("rafraichir").onclick = (e) => { e.preventDefault(); charger(); };
 $("oublier").onclick = (e) => { e.preventDefault(); delete localStorage.ljCode; data = null; rel = { pc: null, jour: null }; demanderCode(""); };
 $("envoyer").onclick = async () => {
