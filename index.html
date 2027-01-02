@@ -24,9 +24,12 @@
   button { border: 0; border-radius: 10px; padding: 10px 12px; font-weight: 700; color: #fff; background: var(--off); font-size: 14px; cursor: pointer; }
   .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; max-width: 420px; }
   .tabs button.on { background: var(--violet); }
-  .sec-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 6px; margin-top: 10px; }
-  .sec-tabs button { padding: 9px 6px; font-size: 13px; }
-  .sec-tabs button.on { background: var(--violet); }
+  .topbar { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+  .topbar select { background: var(--card); color: #fff; border: 1px solid #ffffff22; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 700; min-width: 0; }
+  .topbar #vueSel { flex: 1; }
+  .sec-tabs { display: flex; gap: 4px; background: var(--card); padding: 4px; border-radius: 12px; margin-top: 8px; }
+  .sec-tabs button { flex: 1; padding: 8px 4px; font-size: 13px; background: transparent; border-radius: 9px; color: var(--gris); }
+  .sec-tabs button.on { background: var(--violet); color: #fff; }
   input[type=password], input[type=text] { width: 100%; padding: 10px; border-radius: 10px; border: 0; font-size: 16px; margin-top: 6px; }
   select { padding: 6px; border-radius: 8px; font-size: 14px; }
   label.sw { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--ligne); }
@@ -84,15 +87,16 @@
   </section>
   <section id="lien" class="card" hidden>Ouvrez d'abord le lien complet reçu en privé (il règle la page une fois pour toutes sur cet appareil).</section>
   <div id="app" hidden>
-    <div id="vueTabs" class="tabs" style="margin-top:10px;grid-template-columns:1fr 1fr" hidden><button data-v="moi" class="on">Mon espace</button><button data-v="partenaires">Partenaires</button></div>
-    <div id="partFiltreBox" style="margin-top:8px" hidden><label class="muted">Partenaire <select id="partFiltre"></select></label></div>
+    <div class="topbar">
+      <select id="vueSel" hidden></select>
+      <select id="perSel"><option value="jour">Jour</option><option value="semaine">Semaine</option><option value="mois">Mois</option></select>
+    </div>
     <div id="secTabs" class="sec-tabs">
       <button data-t="resume" class="on">Résumé</button>
-      <button data-t="details">Dettes &amp; Groupes</button>
+      <button data-t="details">Dettes</button>
       <button data-t="releve">Relevé</button>
       <button data-t="cmd" id="tabCmd" hidden>Commandes</button>
     </div>
-    <div id="perTabs" class="tabs" style="margin-top:10px"><button data-p="jour" class="on">Jour</button><button data-p="semaine">Semaine</button><button data-p="mois">Mois</button></div>
     <div class="grille">
       <section class="card large" data-tab="resume">
         <div class="muted" id="periode"></div>
@@ -121,7 +125,7 @@
       </section>
       <section class="card large" data-tab="resume">
         <h2 id="pcsTitre">Par PC</h2>
-        <table class="fiches"><thead><tr><th>PC</th><th>Vu</th><th>Auto</th><th>Mises</th><th>Misé</th><th>Net</th><th>Taux</th></tr></thead><tbody id="pcs"></tbody></table>
+        <table class="fiches"><thead><tr><th>PC</th><th>Vu</th><th>Auto</th><th>Solde</th><th>Mises</th><th>Misé</th><th>Net</th><th>Taux</th></tr></thead><tbody id="pcs"></tbody></table>
       </section>
       <section class="card" data-tab="details">
         <h2>Par groupe</h2>
@@ -224,12 +228,12 @@ const S = (v) => `${v > 0 ? "+" : ""}${F(v)}`;
 const col = (v) => (v > 0 ? "var(--up)" : v < 0 ? "var(--down)" : "#fff");
 const taux = (net, mise) => (mise ? `${(100 * net / mise).toFixed(1).replace(".", ",")} %` : "-");
 const jj = (d) => d.split("-").reverse().join("/");
-let data = null, periode = "jour", vue = "moi", partSel = "*", cycSel = "tous", onglet = "resume";
+let data = null, periode = "jour", vue = "moi", cycSel = "tous", onglet = "resume";
 function appliquerOnglet() {
   const proprio = data?.role === "proprietaire";
   if (!proprio && onglet === "cmd") onglet = "resume";
   $("tabCmd").hidden = !proprio;
-  $("perTabs").hidden = onglet === "releve" || onglet === "cmd";
+  $("perSel").hidden = onglet === "releve" || onglet === "cmd";
   for (const b of document.querySelectorAll("[data-t]")) b.classList.toggle("on", b.dataset.t === onglet);
   for (const s of document.querySelectorAll("section[data-tab]")) {
     const ok = s.dataset.tab === onglet;
@@ -332,17 +336,23 @@ function montrer() {
   const allPcs = data.pcs || [];
   const moiPcs = allPcs.filter(estChercheur);
   const partPcs = allPcs.filter((p) => !estChercheur(p));
-  $("vueTabs").hidden = !proprio;
-  $("partFiltreBox").hidden = !proprio || vue !== "partenaires";
-  if (proprio && vue === "partenaires") {
+  $("vueSel").hidden = !proprio;
+  if (proprio) {
     const nomsP = [...new Set(partPcs.map((p) => p.pc).filter(Boolean))];
-    $("partFiltre").innerHTML = `<option value="*">Tous les partenaires (${nomsP.length})</option>` + nomsP.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
-    if (partSel !== "*" && !nomsP.includes(partSel)) partSel = "*";
-    $("partFiltre").value = partSel;
+    const opts = [
+      `<option value="moi">Mon espace (Chercheur)</option>`,
+      `<option value="tous">Tous les PC (${allPcs.length})</option>`,
+      `<option value="partenaires">Partenaires (${nomsP.length})</option>`,
+      ...nomsP.map((n) => `<option value="pc:${esc(n)}">↳ ${esc(n)}</option>`)
+    ];
+    $("vueSel").innerHTML = opts.join("");
+    const valid = ["moi", "tous", "partenaires", ...nomsP.map((n) => `pc:${n}`)];
+    if (!valid.includes(vue)) vue = "moi";
+    $("vueSel").value = vue;
   }
-  const pcsVus = !proprio ? allPcs : vue === "moi" ? moiPcs : partSel === "*" ? partPcs : partPcs.filter((p) => p.pc === partSel);
+  const pcsVus = !proprio ? allPcs : vue === "moi" ? moiPcs : vue === "tous" ? allPcs : vue === "partenaires" ? partPcs : partPcs.filter((p) => `pc:${p.pc}` === vue);
   const nomsVus = new Set(pcsVus.map((p) => p.pc));
-  $("qui").textContent = !proprio ? `Partenaire : ${data.nom}` : vue === "moi" ? "Propriétaire : Mon espace (Chercheur)" : partSel === "*" ? "Propriétaire : Partenaires" : `Propriétaire : ${partSel}`;
+  $("qui").textContent = !proprio ? `Partenaire : ${data.nom}` : vue === "moi" ? "Mon espace" : vue === "tous" ? "Tous les PC" : vue === "partenaires" ? "Partenaires" : vue.slice(3);
   const auj = data.aujourdhui, d0 = debut(auj);
   const m = data.mises.filter((x) => x.day >= d0 && (!proprio || nomsVus.has(x.pc)));
   const heuresVues = (data.heures || []).filter((x) => !proprio || nomsVus.has(x.pc));
@@ -371,7 +381,7 @@ function montrer() {
     c = cumul(m, "day", keys, (x) => x.pc);
     $("courbeTitre").textContent = "Net cumulé jour par jour";
   }
-  const series = [{ n: proprio && vue === "partenaires" && partSel === "*" ? "Tous les partenaires" : "Net", v: c.tot, c: "#ffffff", w: 3 }];
+  const series = [{ n: proprio && (vue === "tous" || vue === "partenaires") ? "Total" : "Net", v: c.tot, c: "#ffffff", w: 3 }];
   if (proprio && Object.keys(c.pcs).length > 1) for (const [pc, v] of Object.entries(c.pcs)) series.push({ n: pc, v, c: couleur(pc) });
   dessiner(labels, series);
   montrerCycles(d0);
@@ -379,12 +389,13 @@ function montrer() {
   // Par PC.
   const byPc = {}; for (const x of m) { const e = (byPc[x.pc] ||= []); e.push(x); }
   const rows = pcsVus.map((p) => ({ p, s: somme(byPc[p.pc] || []) })).sort((a, b) => b.s.net - a.s.net);
-  $("pcsTitre").textContent = !proprio || vue === "moi" ? "Mon PC" : "Partenaires";
+  $("pcsTitre").textContent = !proprio || vue === "moi" ? "Mon PC" : vue === "tous" ? "Tous les PC" : "Partenaires";
   const autoTxt = (a) => (a === true ? '<span class="pastille vert">allumé</span>' : a === false ? '<span class="pastille gris">éteint</span>' : '<span class="muted">inconnu</span>');
   $("pcs").innerHTML = rows.map(({ p, s }) => {
     const v = vie(p.vu || p.derniere_mise);
-    return `<tr><td data-l="PC"><span style="color:${proprio && rows.length > 1 ? couleur(p.pc) : "#fff"}">●</span> ${esc(p.pc)}${p.version ? ` <span class="muted">${esc(p.version)}</span>` : ""}</td><td data-l="Dernier signe de vie"><span class="pastille ${v.cls}">${esc(v.txt)}</span></td><td data-l="Automatique">${autoTxt(p.auto)}</td><td data-l="Mises">${s.n}</td><td data-l="Budget">${F(s.mise)}</td><td data-l="Net" style="color:${col(s.net)}"><b>${S(s.net)}</b></td><td data-l="Taux">${taux(s.net, s.mise)}</td></tr>`;
-  }).join("") + (proprio && rows.length > 1 ? `<tr class="total"><td data-l="">Total</td><td data-l=""></td><td data-l=""></td><td data-l="Mises">${tot.n}</td><td data-l="Budget">${F(tot.mise)}</td><td data-l="Net" style="color:${col(tot.net)}">${S(tot.net)}</td><td data-l="Taux">${taux(tot.net, tot.mise)}</td></tr>` : "") || '<tr><td>Aucun PC</td></tr>';
+    const sol = p.budget?.solde ? `<b>${esc(p.budget.solde)}</b>` : '<span class="muted">-</span>';
+    return `<tr><td data-l="PC"><span style="color:${proprio && rows.length > 1 ? couleur(p.pc) : "#fff"}">●</span> ${esc(p.pc)}${p.version ? ` <span class="muted">${esc(p.version)}</span>` : ""}</td><td data-l="Vu"><span class="pastille ${v.cls}">${esc(v.txt)}</span></td><td data-l="Auto">${autoTxt(p.auto)}</td><td data-l="Solde">${sol}</td><td data-l="Mises">${s.n}</td><td data-l="Misé">${F(s.mise)}</td><td data-l="Net" style="color:${col(s.net)}"><b>${S(s.net)}</b></td><td data-l="Taux">${taux(s.net, s.mise)}</td></tr>`;
+  }).join("") + (proprio && rows.length > 1 ? `<tr class="total"><td data-l="">Total</td><td data-l=""></td><td data-l=""></td><td data-l=""></td><td data-l="Mises">${tot.n}</td><td data-l="Misé">${F(tot.mise)}</td><td data-l="Net" style="color:${col(tot.net)}">${S(tot.net)}</td><td data-l="Taux">${taux(tot.net, tot.mise)}</td></tr>` : "") || '<tr><td>Aucun PC</td></tr>';
 
   // Par groupe.
   const byG = {}; for (const x of m) (byG[x.groupe] ||= []).push(x);
@@ -396,14 +407,16 @@ function montrer() {
   const U1 = (u) => `${u > 0 ? "+" : ""}${(Math.round(u * 10) / 10).toLocaleString("fr-FR")} u`;
   $("signaux").innerHTML = Object.keys(sg).length ? Object.entries(sg).map(([k, e]) => `<tr><td data-l="Groupe">${esc(k)}</td><td data-l="Signaux">${e.n}</td><td data-l="Gagnés">${e.g}</td><td data-l="Résultat" style="color:${col(e.u)}"><b>${U1(e.u)}</b></td></tr>`).join("") : '<tr><td class="muted">Aucun signal joué sur cette période</td></tr>';
 
-  // Budget commun: cases propres par PC, texte court.
+  // Budget commun: cases propres par PC, solde 1win, climat, marge, niveau de dette et alertes.
   const bud = pcsVus.filter((p) => p.budget && typeof p.budget === "object" && Object.keys(p.budget).length);
   $("budgetCommun").hidden = !bud.length;
   const kort = (b) => {
-    const ordre = [["net du jour", "Net jour"], ["dette", "Dette"], ["capital", "Capital"], ["objectif", "Objectif"], ["total misé", "Misé"], ["mises", "Mises"]];
-    const cases = ordre.filter(([k]) => b[k] != null).map(([k, l]) => `<div><span class="muted">${l}</span><b style="font-size:16px">${esc(b[k])}</b></div>`).join("");
-    const extra = [b["en pause"] ? `Pause : ${b["en pause"]}` : "", b.IA ? `IA : ${b.IA}` : ""].filter(Boolean);
-    return `${cases ? `<div class="chiffres">${cases}</div>` : ""}${extra.map((t) => `<div class="muted" style="margin-top:6px">${esc(t)}</div>`).join("")}`;
+    const detteTxt = b.dette != null ? `${b.dette}${b.niveau ? ` (niv. ${b.niveau})` : ""}` : null;
+    const ordre = [["solde", "Solde 1win"], ["net du jour", "Net jour"], ["dette", "Dette"], ["marge", "Marge jour"], ["capital", "Capital"], ["objectif", "Objectif"], ["total misé", "Misé"], ["mises", "Mises"]];
+    const cases = ordre.filter(([k]) => b[k] != null).map(([k, l]) => `<div><span class="muted">${l}</span><b style="font-size:16px">${esc(k === "dette" ? detteTxt : b[k])}</b></div>`).join("");
+    const alertes = [b["arrêt"] ? `Arrêt : ${b["arrêt"]}` : "", b.inconnues ? `Résultat inconnu : ${b.inconnues}` : ""].filter(Boolean);
+    const extra = [b.climat ? `Climat 10 min : ${b.climat}` : "", b["en pause"] ? `Pause : ${b["en pause"]}` : "", b.IA ? `IA : ${b.IA}` : ""].filter(Boolean);
+    return `${cases ? `<div class="chiffres">${cases}</div>` : ""}${alertes.map((t) => `<div class="avertir">${esc(t)}</div>`).join("")}${extra.map((t) => `<div class="muted" style="margin-top:6px">${esc(t)}</div>`).join("")}`;
   };
   $("budgetCommunCorps").innerHTML = bud.map((p) => `<div style="margin-top:10px"><b>${esc(p.pc)}</b>${p.budget.mode ? ` <span class="pastille gris">${esc(p.budget.mode)}</span>` : ""}${kort(p.budget)}</div>`).join("");
 
@@ -411,12 +424,12 @@ function montrer() {
   const cs = data.consignes || {};
   appliquerOnglet();
   if (proprio) {
-    const cibles = vue === "moi" ? [...new Set(moiPcs.map((p) => p.pc).filter(Boolean))] : [...new Set(partPcs.map((p) => p.pc).filter(Boolean))];
+    const cibles = vue === "moi" ? [...new Set(moiPcs.map((p) => p.pc).filter(Boolean))] : vue === "tous" ? [...new Set(allPcs.map((p) => p.pc).filter(Boolean))] : [...new Set(partPcs.map((p) => p.pc).filter(Boolean))];
     if (!cibles.length && vue === "moi") cibles.push("Chercheur");
     $("cmdPcBox").hidden = vue === "moi" && cibles.length <= 1;
     const prevCmd = $("cmdPc").value;
     $("cmdPc").innerHTML = cibles.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("") || `<option value="Chercheur">Chercheur</option>`;
-    if (vue === "partenaires" && partSel !== "*" && cibles.includes(partSel)) $("cmdPc").value = partSel;
+    if (vue.startsWith("pc:") && cibles.includes(vue.slice(3))) $("cmdPc").value = vue.slice(3);
     else if (prevCmd && cibles.includes(prevCmd)) $("cmdPc").value = prevCmd;
     const cible = $("cmdPc").value || "Chercheur";
     const monCs = (cs.par_pc && cs.par_pc[cible]) || cs;
@@ -559,10 +572,9 @@ function attente(msg) {
 function demanderCode(msg) { $("attente").hidden = true; $("app").hidden = true; $("code").hidden = false; $("codeErr").textContent = msg || ""; $("qui").textContent = ""; }
 $("codeOk").onclick = () => { localStorage.ljCode = $("codeIn").value; $("codeIn").value = ""; charger(); };
 $("codeIn").onkeydown = (e) => { if (e.key === "Enter") $("codeOk").click(); };
-for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => { periode = b.dataset.p; for (const x of document.querySelectorAll("[data-p]")) x.classList.toggle("on", x === b); montrer(); };
-for (const b of document.querySelectorAll("[data-v]")) b.onclick = () => { vue = b.dataset.v; for (const x of document.querySelectorAll("[data-v]")) x.classList.toggle("on", x === b); montrer(); };
+$("vueSel").onchange = () => { vue = $("vueSel").value; montrer(); };
+$("perSel").onchange = () => { periode = $("perSel").value; montrer(); };
 for (const b of document.querySelectorAll("[data-t]")) b.onclick = () => { onglet = b.dataset.t; appliquerOnglet(); if (data && (onglet === "resume" || onglet === "details")) montrer(); };
-$("partFiltre").onchange = () => { partSel = $("partFiltre").value; montrer(); };
 $("cycFiltre").onchange = () => { cycSel = $("cycFiltre").value; montrerCycles(debut(data.aujourdhui)); };
 $("cmdPc").onchange = () => { montrer(); };
 $("rafraichir").onclick = (e) => { e.preventDefault(); charger(); };
