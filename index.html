@@ -104,6 +104,15 @@
         <div id="courbe"></div>
         <div id="legende" class="leg"></div>
       </section>
+      <section class="card large" id="cyclesBox">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <h2 style="margin:0">Dettes récupérées (tours · tous PC)</h2>
+          <select id="cycFiltre"></select>
+        </div>
+        <div class="muted" id="cycResume" style="margin-top:4px"></div>
+        <div id="cycGraph" style="margin-top:6px"></div>
+        <table class="fiches" style="margin-top:8px"><thead><tr><th>Tours</th><th>Dettes récupérées</th><th>%</th><th>Cumul %</th></tr></thead><tbody id="cycTable"></tbody></table>
+      </section>
       <section class="card large">
         <h2 id="pcsTitre">Par PC</h2>
         <table class="fiches"><thead><tr><th>PC</th><th>Vu</th><th>Auto</th><th>Mises</th><th>Misé</th><th>Net</th><th>Taux</th></tr></thead><tbody id="pcs"></tbody></table>
@@ -209,7 +218,7 @@ const S = (v) => `${v > 0 ? "+" : ""}${F(v)}`;
 const col = (v) => (v > 0 ? "var(--up)" : v < 0 ? "var(--down)" : "#fff");
 const taux = (net, mise) => (mise ? `${(100 * net / mise).toFixed(1).replace(".", ",")} %` : "-");
 const jj = (d) => d.split("-").reverse().join("/");
-let data = null, periode = "jour", vue = "moi", partSel = "*";
+let data = null, periode = "jour", vue = "moi", partSel = "*", cycSel = "tous";
 
 async function rpc(name, body) {
   const r = await fetch(`${U}/rest/v1/rpc/${name}`, { method: "POST", headers: { apikey: K, Authorization: `Bearer ${K}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -250,6 +259,44 @@ function dessiner(labels, series) {
   }).join("");
   $("courbe").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Courbe du net">${grad}${zero}${xs}${lines}</svg>`;
   $("legende").innerHTML = series.length > 1 ? series.map((s) => `<span><i style="background:${s.c}"></i>${esc(s.n)}</span>`).join("") : "";
+}
+function dessinerCycles(vals) {
+  const labels = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"];
+  const W = Math.max(300, Math.min(1100, $("cycGraph").clientWidth || 760)), H = W < 500 ? 185 : 210, L = 38, R = 16, T = 22, B = 26;
+  const hi = Math.max(1, ...vals);
+  const x = (i) => L + (i * (W - L - R)) / (labels.length - 1);
+  const y = (v) => T + ((hi - v) * (H - T - B)) / hi;
+  const grad = [...new Set([0, Math.ceil(hi / 2), hi])].map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#ffffff1a"/><text x="${L - 6}" y="${y(v) + 4}" fill="#b3addf" font-size="11" text-anchor="end">${v}</text>`).join("");
+  const xs = labels.map((l, i) => `<text x="${x(i)}" y="${H - 6}" fill="#b3addf" font-size="11" text-anchor="middle">${l}</text>`).join("");
+  const pts = vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const dots = vals.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4" fill="#c4b5fd"/><text x="${x(i).toFixed(1)}" y="${(y(v) - 8).toFixed(1)}" fill="#fff" font-size="11" font-weight="700" text-anchor="middle">${v}</text>`).join("");
+  $("cycGraph").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Dettes récupérées par nombre de tours">${grad}${xs}<polyline points="${pts}" fill="none" stroke="#6d28ff" stroke-width="3" stroke-linejoin="round"/>${dots}</svg>`;
+}
+function montrerCycles(d0) {
+  const list = Array.isArray(data?.cycles) ? data.cycles : [];
+  const joursDispo = list.map((x) => x.jour).sort().reverse();
+  const opts = `<option value="tous">Tous les jours (${joursDispo.length} j)</option><option value="periode">Période en cours</option>` + joursDispo.map((j) => `<option value="${esc(j)}">${jj(j)}</option>`).join("");
+  $("cycFiltre").innerHTML = opts;
+  if (cycSel !== "tous" && cycSel !== "periode" && !joursDispo.includes(cycSel)) cycSel = "tous";
+  $("cycFiltre").value = cycSel;
+  const sub = cycSel === "tous" ? list : cycSel === "periode" ? list.filter((x) => x.jour >= d0) : list.filter((x) => x.jour === cycSel);
+  const vals = Array(10).fill(0);
+  let rec = 0, ab = 0, pic = 0;
+  for (const x of sub) {
+    rec += Number(x.rec || 0); ab += Number(x.ab || 0);
+    if (Number(x.pic || 0) > pic) pic = Number(x.pic || 0);
+    for (let i = 0; i < 10; i++) vals[i] += Number(x.c?.[i] || 0);
+  }
+  $("cycResume").textContent = rec || ab ? `Récupérées : ${rec} · Non récupérées : ${ab}${pic ? ` · Pic max : ${F(pic)}` : ""}` : "Aucune dette enregistrée sur ce choix.";
+  dessinerCycles(vals);
+  let cum = 0;
+  const labels = ["1 tour", "2 tours", "3 tours", "4 tours", "5 tours", "6 tours", "7 tours", "8 tours", "9 tours", "10+ tours"];
+  $("cycTable").innerHTML = vals.map((v, i) => {
+    cum += v;
+    const pct = rec ? `${(100 * v / rec).toFixed(1).replace(".", ",")} %` : "-";
+    const cpct = rec ? `${(100 * cum / rec).toFixed(1).replace(".", ",")} %` : "-";
+    return `<tr><td data-l="Tours">${labels[i]}</td><td data-l="Dettes récupérées"><b>${v}</b></td><td data-l="%">${pct}</td><td data-l="Cumul %">${cpct}</td></tr>`;
+  }).join("");
 }
 function vie(t) {
   if (!t) return { txt: "jamais vu", cls: "gris" };
@@ -306,6 +353,7 @@ function montrer() {
   const series = [{ n: proprio && vue === "partenaires" && partSel === "*" ? "Tous les partenaires" : "Net", v: c.tot, c: "#ffffff", w: 3 }];
   if (proprio && Object.keys(c.pcs).length > 1) for (const [pc, v] of Object.entries(c.pcs)) series.push({ n: pc, v, c: couleur(pc) });
   dessiner(labels, series);
+  montrerCycles(d0);
 
   // Par PC.
   const byPc = {}; for (const x of m) { const e = (byPc[x.pc] ||= []); e.push(x); }
@@ -495,6 +543,7 @@ $("codeIn").onkeydown = (e) => { if (e.key === "Enter") $("codeOk").click(); };
 for (const b of document.querySelectorAll("[data-p]")) b.onclick = () => { periode = b.dataset.p; for (const x of document.querySelectorAll("[data-p]")) x.classList.toggle("on", x === b); montrer(); };
 for (const b of document.querySelectorAll("[data-v]")) b.onclick = () => { vue = b.dataset.v; for (const x of document.querySelectorAll("[data-v]")) x.classList.toggle("on", x === b); montrer(); };
 $("partFiltre").onchange = () => { partSel = $("partFiltre").value; montrer(); };
+$("cycFiltre").onchange = () => { cycSel = $("cycFiltre").value; montrerCycles(debut(data.aujourdhui)); };
 $("cmdPc").onchange = () => { montrer(); };
 $("goCmd").onclick = () => $("commandes").scrollIntoView({ behavior: "smooth" });
 $("rafraichir").onclick = (e) => { e.preventDefault(); charger(); };
